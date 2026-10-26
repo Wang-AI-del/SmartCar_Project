@@ -1,4 +1,5 @@
 #include "motor.h"
+#include "tim.h"
 
 // 1. 初始化电机
 void Motor_Init(void) {

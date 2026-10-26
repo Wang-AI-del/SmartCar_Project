@@ -556,10 +556,10 @@ ARM Macro Assembler    Page 9
               00000000 
 Command Line: --debug --xref --diag_suppress=9931 --cpu=Cortex-M3 --apcs=interw
 ork --depend=smartcar_project\startup_stm32f103xe.d -osmartcar_project\startup_
-stm32f103xe.o -I.\RTE\_SmartCar_Project -I"D:\stm32\Keil 5\ARM\CMSIS\6.3.0\CMSI
-S\Core\Include" -I"D:\stm32\Keil 5\Keil\STM32F1xx_DFP\2.4.1\Device\Include" --p
-redefine="__UVISION_VERSION SETA 543" --predefine="STM32F10X_HD SETA 1" --prede
-fine="_RTE_ SETA 1" --list=startup_stm32f103xe.lst startup_stm32f103xe.s
+stm32f103xe.o -I.\RTE\_SmartCar_Project -IC:\Keil_v5\ARM\PACK\ARM\CMSIS\5.0.1\C
+MSIS\Include -IC:\Keil_v5\ARM\PACK\Keil\STM32F1xx_DFP\2.2.0\Device\Include --pr
+edefine="__UVISION_VERSION SETA 524" --predefine="_RTE_ SETA 1" --predefine="ST
+M32F10X_HD SETA 1" --list=startup_stm32f103xe.lst startup_stm32f103xe.s
 
 
 

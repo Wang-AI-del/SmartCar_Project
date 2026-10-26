@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xE</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;..\UserCode\Bsp;..\UserCode\App;..\UserCode\Motor;..\UserCode\IMU;..\UserCode\Line_Sensor</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../UserCode/Bsp;../UserCode/App;../UserCode/Motor;../UserCode/IMU;../UserCode/Line_Sensor</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1041,24 +1041,19 @@
               <FilePath>..\UserCode\Bsp\bsp_timer.c</FilePath>
             </File>
             <File>
-              <FileName>IMU.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\UserCode\IMU\IMU.c</FilePath>
-            </File>
-            <File>
-              <FileName>APP.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\UserCode\App\APP.c</FilePath>
-            </File>
-            <File>
               <FileName>Line_Sensor.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\UserCode\Line_Sensor\Line_Sensor.c</FilePath>
             </File>
             <File>
-              <FileName>Motor.c</FileName>
+              <FileName>imu.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\UserCode\Motor\Motor.c</FilePath>
+              <FilePath>..\UserCode\IMU\imu.c</FilePath>
+            </File>
+            <File>
+              <FileName>motor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserCode\Motor\motor.c</FilePath>
             </File>
           </Files>
         </Group>
