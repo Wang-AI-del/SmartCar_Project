@@ -15,3 +15,5 @@ MDK-ARM/STM32F103VET6/
 MDK-ARM/SmartCar_Project.uvguix.巴巴博懿
 MDK-ARM/SmartCar_Project.uvguix.Wsn
 MDK-ARM/SmartCar_Project.uvguix.Wsn
+*.uvprojx
+*.uvoptx
