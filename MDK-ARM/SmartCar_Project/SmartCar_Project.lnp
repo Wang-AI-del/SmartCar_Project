@@ -26,6 +26,10 @@
 "smartcar_project\stm32f1xx_hal_tim_ex.o"
 "smartcar_project\stm32f1xx_hal_uart.o"
 "smartcar_project\system_stm32f1xx.o"
+"smartcar_project\bsp_timer.o"
+"smartcar_project\line_sensor.o"
+"smartcar_project\imu.o"
+"smartcar_project\motor.o"
 --strict --scatter "SmartCar_Project\SmartCar_Project.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers
