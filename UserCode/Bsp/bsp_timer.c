@@ -5,13 +5,13 @@
 static uint32_t time_ms = 0;
 
 //初始化TIM3
-void bsp_timer_init(void)
+void Bsp_Timer_Init(void)
 {
     HAL_TIM_Base_Start_IT(&htim3);
 }
 
 //返回time_ms的值
-uint32_t bsp_timer_get_time(void)
+uint32_t Bsp_Timer_GetTick(void)
 {
     return time_ms;
 }
