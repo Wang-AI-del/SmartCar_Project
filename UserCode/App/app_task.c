@@ -25,6 +25,7 @@ void App_Run(void) {
             break;
 
         case STATE_LINE_FOLLOW:
+				{
             float error = Line_GetError(); // 循迹同学的返回值
             float turn = Kp * error + Kd * (error - Last_Error);
             Last_Error = error;
@@ -37,5 +38,6 @@ void App_Run(void) {
                 current_state = STATE_STOP;
             }
             break;
+					}
     }
 }
