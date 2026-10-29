@@ -40,6 +40,10 @@ void Motor_Stop(void);
 #define MOTOR_PWMA_CH     TIM_CHANNEL_1
 #define MOTOR_PWMB_CH     TIM_CHANNEL_2
 
+
+// 电机死区补偿值 (如果以后发现低速不转，把这个值调大，比如调到 18 或 20)
+#define MOTOR_DEAD_ZONE  15
+
 void Motor_Init(void);
 void Motor_SetSpeed(int16_t left_speed, int16_t right_speed);
 void Motor_Stop(void);

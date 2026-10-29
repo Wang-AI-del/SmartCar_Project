@@ -19,38 +19,50 @@ void Motor_Init(void) {
 void Motor_SetSpeed(int16_t left_speed, int16_t right_speed) {
     
     // --- 步骤 A：限幅保护 ---
-    // 如果算出来的速度大于100或小于-100，强制掐断在100/-100，防止溢出或电机暴走
     if (left_speed > 100) left_speed = 100;
     if (left_speed < -100) left_speed = -100;
     if (right_speed > 100) right_speed = 100;
     if (right_speed < -100) right_speed = -100;
 
-    // --- 步骤 B：左轮方向控制 (AIN1 / AIN2) ---
-    if (left_speed >= 0) {
-        // 正转
+    // --- 步骤 B：左轮方向控制与死区补偿 ---
+    if (left_speed > 0) {
         HAL_GPIO_WritePin(MOTOR_AIN1_PORT, MOTOR_AIN1_PIN, GPIO_PIN_SET);
         HAL_GPIO_WritePin(MOTOR_AIN2_PORT, MOTOR_AIN2_PIN, GPIO_PIN_RESET);
-    } else {
-        // 反转
+        // 👇 死区补偿逻辑
+        if (left_speed < MOTOR_DEAD_ZONE) left_speed = MOTOR_DEAD_ZONE;
+    } 
+    else if (left_speed < 0) {
         HAL_GPIO_WritePin(MOTOR_AIN1_PORT, MOTOR_AIN1_PIN, GPIO_PIN_RESET);
         HAL_GPIO_WritePin(MOTOR_AIN2_PORT, MOTOR_AIN2_PIN, GPIO_PIN_SET);
-        left_speed = -left_speed; // 反转时，PWM占空比还是要给正数
+        left_speed = -left_speed; // 取绝对值给PWM
+        // 👇 死区补偿逻辑
+        if (left_speed < MOTOR_DEAD_ZONE) left_speed = MOTOR_DEAD_ZONE;
+    } 
+    else {
+        // 速度为0：自由滑行
+        HAL_GPIO_WritePin(MOTOR_AIN1_PORT, MOTOR_AIN1_PIN, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(MOTOR_AIN2_PORT, MOTOR_AIN2_PIN, GPIO_PIN_RESET);
     }
 
-    // --- 步骤 C：右轮方向控制 (BIN1 / BIN2) ---
-    if (right_speed >= 0) {
-        // 正转
+    // --- 步骤 C：右轮方向控制与死区补偿 ---
+    if (right_speed > 0) {
         HAL_GPIO_WritePin(MOTOR_BIN1_PORT, MOTOR_BIN1_PIN, GPIO_PIN_SET);
         HAL_GPIO_WritePin(MOTOR_BIN2_PORT, MOTOR_BIN2_PIN, GPIO_PIN_RESET);
-    } else {
-        // 反转
+        if (right_speed < MOTOR_DEAD_ZONE) right_speed = MOTOR_DEAD_ZONE;
+    } 
+    else if (right_speed < 0) {
         HAL_GPIO_WritePin(MOTOR_BIN1_PORT, MOTOR_BIN1_PIN, GPIO_PIN_RESET);
         HAL_GPIO_WritePin(MOTOR_BIN2_PORT, MOTOR_BIN2_PIN, GPIO_PIN_SET);
         right_speed = -right_speed;
+        if (right_speed < MOTOR_DEAD_ZONE) right_speed = MOTOR_DEAD_ZONE;
+    } 
+    else {
+        HAL_GPIO_WritePin(MOTOR_BIN1_PORT, MOTOR_BIN1_PIN, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(MOTOR_BIN2_PORT, MOTOR_BIN2_PIN, GPIO_PIN_RESET);
     }
 
     // --- 步骤 D：将速度输出给 PWM 寄存器 ---
-    // 注意：CubeMX里我们把周期设为了 99。这里的速度刚好是 0-100，直接塞进去就是对应的占空比！
+	  // 注意：CubeMX里我们把周期设为了 99。这里的速度刚好是 0-100，直接塞进去就是对应的占空比！
     __HAL_TIM_SET_COMPARE(MOTOR_PWM_TIM, MOTOR_PWMA_CH, left_speed);
     __HAL_TIM_SET_COMPARE(MOTOR_PWM_TIM, MOTOR_PWMB_CH, right_speed);
 }

@@ -12,5 +12,6 @@ void Indicator_Init(void);
 void Indicator_Beep(uint16_t time_ms);
 void Indicator_LedOn(void);
 void Indicator_LedOff(void);
+void Indicator_Task(void);
 
 #endif
