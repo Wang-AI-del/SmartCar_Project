@@ -20,4 +20,6 @@ float IMU_GetYaw(void);
 // 比如 target_yaw 传 90，当前角度到了 88~92 之间返回1，否则返回0
 uint8_t IMU_IsAtTargetYaw(float target_yaw);
 
+void MPU6050_Update_Yaw(void);   // 10ms 调用一次，更新积分
+
 #endif
