@@ -20,7 +20,15 @@ typedef enum {
 // 初始化任务（按键、声光等）
 void App_Init(void);
 
-// 核心运行函数（放在 main.c 的 while(1) 中调用）
+// 核心运行函数（放在 main.c 的 while(1) 中调用，每 10ms 一次）
 void App_Run(void);
+
+// 设置路线（附加题用）：legs 内容是 'L' / 'X'，n 是腿数
+// 例如 char legs[3] = {'L','X','L'}; App_SetRouteLegs(legs, 3);
+void App_SetRouteLegs(const uint8_t *legs, uint8_t n);
+
+// 处理一条串口/蓝牙命令（由 App_Run 内部调用，也可供其它地方复用）
+// 支持：L / X / LXL / S(start) / T(stop) / M<l>,<r> / ?
+void App_Command(const char *cmd);
 
 #endif

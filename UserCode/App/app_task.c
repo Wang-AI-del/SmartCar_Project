@@ -2,81 +2,488 @@
 #include "motor.h"
 #include "line_sensor.h"
 #include "imu.h"
-#include "app_indicator.h" 
+#include "app_indicator.h"
+#include "bsp_bt.h"
+#include <stdio.h>
 
-typedef enum { 
-    STATE_STOP, 
-    STATE_LINE_FOLLOW 
-} CarState_t;
+/* =========================================================================
+ *  可调参数区（全部需要实测确定，先给经验初值）
+ * ========================================================================= */
 
-CarState_t current_state = STATE_STOP;
+#define BASE_SPEED        45       /* 直道/弧道基础速度 0~100 */
+#define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
 
-float Kp = 10.0;
-float Kd = 5.0;
-float Last_Error = 0;
+#define TURN_MAX          30.0f    /* 循迹转向差速上限 */
+#define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-uint8_t cross_count = 0;
-uint8_t last_is_cross = 0; 
+#define KP_LINE            8.0f    /* 循迹 比例 */
+#define KD_LINE            4.0f    /* 循迹 微分 */
 
-void App_Init(void) {
-    current_state = STATE_STOP;
-    cross_count = 0;
-    Last_Error = 0;
-    last_is_cross = 0; 
+#define KP_YAW             1.5f    /* 航向 比例（每度差速） */
+#define KD_YAW             0.2f    /* 航向 微分 */
+
+#define ARC_LOST_TICKS     3       /* 连续几拍检测不到线 = 弧线结束 */
+#define ARC_ACQUIRE_MS  5000       /* 弧线入口多久没找到线 = 故障 */
+
+#define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
+
+/* =========================================================================
+ *  路线表
+ *  每段只有两种：直道（靠 yaw 保持） / 弧道（靠循迹）
+ * ========================================================================= */
+
+typedef enum
+{
+    SEG_STRAIGHT = 0,              /* 直道：param = 持续时间 ms */
+    SEG_ARC                        /* 弧道：param = 脱线确认拍数 */
+} SegType_t;
+
+typedef struct
+{
+    SegType_t type;
+    uint16_t  param;
+} Segment_t;
+
+/* L 路线：A→B→C→D→A */
+static const Segment_t ROUTE_L[] =
+{
+    { SEG_STRAIGHT, 9000 },                /* A→B  约 140cm */
+    { SEG_ARC,      ARC_LOST_TICKS },      /* B→C  右弧 */
+    { SEG_STRAIGHT, 9000 },                /* C→D */
+    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A  左弧 → 结束停车 */
+};
+
+/* X 路线：A→C→B→D→A */
+static const Segment_t ROUTE_X[] =
+{
+    { SEG_STRAIGHT, 11000 },               /* A→C  斜线，约 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS },      /* C→B  右弧（反向走） */
+    { SEG_STRAIGHT, 11000 },               /* B→D  斜线 */
+    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A */
+};
+
+#define SEGS_PER_LEG   4
+#define ROUTE_MAX_SEGS 16          /* 最多拼 4 条腿，附加题 3 条够用 */
+
+static Segment_t        route_buf[ROUTE_MAX_SEGS];
+static const Segment_t *route     = ROUTE_L;
+static uint8_t          route_len = 0;
+
+/* =========================================================================
+ *  状态机状态
+ * ========================================================================= */
+
+typedef enum
+{
+    ST_IDLE = 0,                   /* 等待按键 */
+    ST_RUN,                        /* 执行路线 */
+    ST_DONE,                       /* 全程完成 */
+    ST_FAULT                       /* 异常 */
+} AppState_t;
+
+static AppState_t st = ST_IDLE;
+
+static uint8_t  seg_idx    = 0;    /* 当前段号 */
+static uint32_t seg_t0     = 0;    /* 当前段开始时间 */
+static float    seg_yaw    = 0.0f; /* 直道目标航向（进段时锁定） */
+static uint8_t  lost_cnt   = 0;    /* 弧道脱线连续计数 */
+static uint8_t  arc_seen   = 0;    /* 本弧段是否已经压到线 */
+static float    last_line  = 0.0f; /* 循迹上一次误差 */
+static float    last_turn  = 0.0f; /* 循迹上一次转向量 */
+static float    last_yerr  = 0.0f; /* 航向上一次误差 */
+static uint8_t  fault_rpt  = 0;    /* 故障是否已提示 */
+static uint8_t  lap_cnt    = 0;    /* 已完成的圈数 */
+
+/* 手动驱动模式（串口 M 命令用，标定/测试） */
+static uint8_t  manual_mode = 0;
+static int16_t  man_l = 0;
+static int16_t  man_r = 0;
+
+/* =========================================================================
+ *  内部工具
+ * ========================================================================= */
+
+/* 脱线判断：直接问循迹模块 */
+static uint8_t Line_On(void)
+{
+    return Line_IsOnLine();
+}
+
+/* 按键扫描：每 10ms 调用一次，返回 1 表示"刚按下" */
+static uint8_t Btn_Scan(void)
+{
+    static uint8_t last = 0;
+    static uint8_t cnt  = 0;
+
+    uint8_t now = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_RESET) ? 1 : 0;
+
+    if (now == last)
+    {
+        if (cnt < 6) cnt++;
+    }
+    else
+    {
+        cnt  = 0;
+        last = now;
+    }
+
+    if (cnt == 3) return now;      /* 连续 3 拍稳定，产生一次边沿 */
+    return 0;
+}
+
+/* 限幅 */
+static float Clampf(float v, float lo, float hi)
+{
+    if (v > hi) return hi;
+    if (v < lo) return lo;
+    return v;
+}
+
+/* =========================================================================
+ *  段调度
+ * ========================================================================= */
+
+static void Seg_Begin(void);
+
+static void Seg_Next(void)
+{
+    Indicator_Beep(50);            /* 每段切换响一声，调参时靠它听进度 */
+    seg_idx++;
+
+    if (route == 0 || seg_idx >= route_len)
+    {
+        lap_cnt++;
+
+        if (lap_cnt < LAP_TOTAL)
+        {
+            seg_idx = 0;
+            Seg_Begin();               /* 直接开始下一圈，不停车 */
+            return;
+        }
+
+        st = ST_DONE;
+        Motor_Stop();
+        Indicator_LedOff();
+        Indicator_Beep(500);
+        return;
+    }
+
+    Seg_Begin();
+}
+
+static void Seg_Begin(void)
+{
+    const Segment_t *s = &route[seg_idx];
+
+    st        = ST_RUN;
+    seg_t0    = HAL_GetTick();
+    lost_cnt  = 0;
+    arc_seen  = 0;
+    last_line = 0.0f;
+    last_turn = 0.0f;
+    last_yerr = 0.0f;
+
+    if (s->type == SEG_STRAIGHT)
+        seg_yaw = IMU_GetYaw();    /* 关键：每进一个直道就重新对齐 */
+}
+
+/* =========================================================================
+ *  直道：航向闭环（IMU yaw 反馈）
+ * ========================================================================= */
+
+static void Run_Straight(void)
+{
+    const Segment_t *s = &route[seg_idx];
+
+    float err = seg_yaw - IMU_GetYaw();
+
+    while (err >  180.0f) err -= 360.0f;
+    while (err < -180.0f) err += 360.0f;
+
+    float d   = err - last_yerr;
+    last_yerr = err;
+
+    float corr = KP_YAW * err + KD_YAW * d;
+    corr = Clampf(corr, -CORR_MAX, CORR_MAX);
+
+    int16_t l = (int16_t)(BASE_SPEED - corr);
+    int16_t r = (int16_t)(BASE_SPEED + corr);
+
+    if (l < SPEED_MIN) l = SPEED_MIN;
+    if (r < SPEED_MIN) r = SPEED_MIN;
+
+    Motor_SetSpeed(l, r);
+
+    if (HAL_GetTick() - seg_t0 >= s->param)
+        Seg_Next();
+}
+
+/* =========================================================================
+ *  弧道：循迹闭环（红外偏差反馈）
+ * ========================================================================= */
+
+static void Run_Arc(void)
+{
+    const Segment_t *s = &route[seg_idx];
+
+    if (!Line_On())
+    {
+        if (!arc_seen)
+        {
+            /* 还没压上线：保持直行，超时判故障 */
+            if (HAL_GetTick() - seg_t0 > ARC_ACQUIRE_MS)
+            {
+                st = ST_FAULT;
+                return;
+            }
+            Motor_SetSpeed(BASE_SPEED, BASE_SPEED);
+            return;
+        }
+
+        /* 压过线又丢了：连续 N 拍才认定弧线结束 */
+        if (++lost_cnt >= s->param)
+        {
+            Seg_Next();
+            return;
+        }
+
+        /* 脱线期间保持上一拍转向量，别急停 */
+        int16_t l = (int16_t)(BASE_SPEED + last_turn);
+        int16_t r = (int16_t)(BASE_SPEED - last_turn);
+        if (l < SPEED_MIN) l = SPEED_MIN;
+        if (r < SPEED_MIN) r = SPEED_MIN;
+        Motor_SetSpeed(l, r);
+        return;
+    }
+
+    arc_seen = 1;
+    lost_cnt = 0;
+
+    float err  = Line_GetError();
+    float turn = KP_LINE * err + KD_LINE * (err - last_line);
+
+    last_line = err;
+    last_turn = turn;
+
+    turn = Clampf(turn, -TURN_MAX, TURN_MAX);
+
+    int16_t l = (int16_t)(BASE_SPEED + turn);
+    int16_t r = (int16_t)(BASE_SPEED - turn);
+
+    if (l < SPEED_MIN) l = SPEED_MIN;
+    if (r < SPEED_MIN) r = SPEED_MIN;
+
+    Motor_SetSpeed(l, r);
+}
+
+/* =========================================================================
+ *  对外接口
+ * ========================================================================= */
+
+/* 附加题用：拼装 L / X 路线
+ * legs 内容为 'L' 或 'X'，n 为腿数；例如 "LXL" 表示 L→X→L */
+void App_SetRouteLegs(const uint8_t *legs, uint8_t n)
+{
+    route_len = 0;
+
+    for (uint8_t i = 0; i < n; i++)
+    {
+        const Segment_t *src = (legs[i] == 'X') ? ROUTE_X : ROUTE_L;
+
+        if (route_len + SEGS_PER_LEG > ROUTE_MAX_SEGS) break;
+
+        for (uint8_t k = 0; k < SEGS_PER_LEG; k++)
+            route_buf[route_len++] = src[k];
+    }
+
+    if (route_len > 0) route = route_buf;
+}
+
+/* =========================================================================
+ *  串口 / 蓝牙命令解析
+ * ========================================================================= */
+
+/* 把 "L" / "X" / "LXL" 解析成腿数组，返回腿数；非法字符返回 0 */
+static uint8_t ParseLegs(const char *s, uint8_t *legs, uint8_t max)
+{
+    uint8_t n = 0;
+
+    while (*s && n < max)
+    {
+        char c = *s++;
+
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);   /* 转大写 */
+
+        if (c != 'L' && c != 'X') return 0;
+
+        legs[n++] = (uint8_t)c;
+    }
+
+    return n;
+}
+
+void App_Command(const char *cmd)
+{
+    char buf[64];                 /* 状态行约 40 字节，32 会截断 */
+
+    if (cmd == 0 || cmd[0] == '\0') return;
+
+    /* ---- ? 查询状态 ---- */
+    if (cmd[0] == '?')
+    {
+        snprintf(buf, sizeof(buf), "ST=%d SEG=%d LAP=%d YAW=%.1f ERR=%.1f MAN=%d\r\n",
+                 (int)st, (int)seg_idx, (int)lap_cnt,
+                 IMU_GetYaw(), Line_GetError(), (int)manual_mode);
+        Bt_SendString(buf);
+        return;
+    }
+
+    /* ---- T 急停 ---- */
+    if (cmd[0] == 'T' || cmd[0] == 't')
+    {
+        manual_mode = 0;
+        Motor_Stop();
+        st = ST_IDLE;
+        Indicator_LedOff();
+        Bt_SendString("STOP\r\n");
+        return;
+    }
+
+    /* ---- M<左>,<右> 手动驱动，例如 M40,40 ---- */
+    if (cmd[0] == 'M' || cmd[0] == 'm')
+    {
+        int l = 0, r = 0;
+
+        if (sscanf(cmd + 1, "%d,%d", &l, &r) == 2)
+        {
+            man_l = (int16_t)l;
+            man_r = (int16_t)r;
+            manual_mode = 1;
+            Bt_SendString("MANUAL\r\n");
+        }
+        else
+        {
+            Bt_SendString("ERR: use M<l>,<r>\r\n");
+        }
+        return;
+    }
+
+    /* ---- S 启动 ---- */
+    if (cmd[0] == 'S' || cmd[0] == 's')
+    {
+        if (st == ST_IDLE)
+        {
+            manual_mode = 0;
+            seg_idx   = 0;
+            lap_cnt   = 0;
+            fault_rpt = 0;
+            Indicator_LedOn();
+            Indicator_Beep(100);
+            Seg_Begin();
+            Bt_SendString("START\r\n");
+        }
+        else
+        {
+            Bt_SendString("BUSY\r\n");
+        }
+        return;
+    }
+
+    /* ---- 其余当作路线：L / X / LXL / XLX ---- */
+    {
+        uint8_t legs[4];
+        uint8_t n = ParseLegs(cmd, legs, 4);
+
+        if (n > 0)
+        {
+            App_SetRouteLegs(legs, n);
+            snprintf(buf, sizeof(buf), "ROUTE %s (%d leg)\r\n", cmd, (int)n);
+            Bt_SendString(buf);
+        }
+        else
+        {
+            Bt_SendString("ERR: unknown cmd\r\n");
+        }
+    }
+}
+
+void App_Init(void)
+{
+    Line_Init();
+
+    route     = ROUTE_L;
+    route_len = SEGS_PER_LEG;
+
+    st        = ST_IDLE;
+    seg_idx   = 0;
+    lost_cnt  = 0;
+    arc_seen  = 0;
+    last_line = 0.0f;
+    last_turn = 0.0f;
+    last_yerr = 0.0f;
+    fault_rpt = 0;
+    lap_cnt   = 0;
+
+    manual_mode = 0;
+    man_l = 0;
+    man_r = 0;
+
     Motor_Stop();
 }
 
-void App_Run(void) {
-    switch(current_state) {
-        case STATE_STOP:
-            Motor_Stop();
-            if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_RESET) {
-                HAL_Delay(20); 
-                if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_RESET) {
-                    Last_Error = 0; 
-                    cross_count = 0; 
-                    last_is_cross = 0;
-                    current_state = STATE_LINE_FOLLOW;
-                    Indicator_Beep(100);
-                }
-            }
-            break;
+void App_Run(void)
+{
+    char line[24];
 
-        case STATE_LINE_FOLLOW:
+    /* ① 先处理串口/蓝牙命令（一次可以取多条） */
+    while (Bt_GetLine(line, (uint8_t)sizeof(line)))
+        App_Command(line);
+
+    /* ② 手动模式优先级最高，直接输出速度 */
+    if (manual_mode)
+    {
+        Motor_SetSpeed(man_l, man_r);
+        return;
+    }
+
+    uint8_t btn = Btn_Scan();
+
+    switch (st)
+    {
+    case ST_IDLE:
+        Motor_Stop();
+        if (btn)
         {
-            float error = Line_GetError(); 
-            float turn = Kp * error + Kd * (error - Last_Error);
-            
-            if (turn > 30) turn = 30;
-            if (turn < -30) turn = -30;
-            
-            Last_Error = error;
-            Motor_SetSpeed(40 + turn, 40 - turn); 
-            
-            uint8_t current_is_cross = Line_IsIntersection(); 
-            
-            // 进点（上升沿）
-            if (current_is_cross == 1 && last_is_cross == 0) {
-                cross_count++;
-                Indicator_Beep(50); 
-                Indicator_LedOn();  
-                
-                if (cross_count >= 4) {
-                    current_state = STATE_STOP;
-                    Motor_Stop();
-                    Indicator_Beep(500); // 终点长鸣
-                }
-            }
-            
-            // 👇【修改点】加一个 else if，确保如果刚刚已经触发停车了，就不要再响出线音了
-            else if (current_is_cross == 0 && last_is_cross == 1) {
-                Indicator_Beep(100); 
-                Indicator_LedOff();  
-            }
-            
-            last_is_cross = current_is_cross; 
-            
-            break;
+            seg_idx   = 0;
+            lap_cnt   = 0;
+            fault_rpt = 0;
+            Indicator_LedOn();
+            Indicator_Beep(100);
+            Seg_Begin();
         }
+        break;
+
+    case ST_RUN:
+        if (route[seg_idx].type == SEG_STRAIGHT) Run_Straight();
+        else                                     Run_Arc();
+        break;
+
+    case ST_DONE:
+        Motor_Stop();
+        break;
+
+    case ST_FAULT:
+        Motor_Stop();
+        if (!fault_rpt)
+        {
+            fault_rpt = 1;
+            Indicator_LedOff();
+            Indicator_Beep(1000);
+        }
+        break;
+
+    default:
+        st = ST_IDLE;
+        break;
     }
 }
