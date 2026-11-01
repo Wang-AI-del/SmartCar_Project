@@ -35,15 +35,29 @@ static void MPU6050_WriteReg(uint8_t reg,uint8_t data)
 
 //简介：读取MPU6050的指定寄存器中的多个字节
 //参数：reg表示指定寄存器的地址，buf表示存放读出数据的数组指针，len表示要读几个字节
-static void MPU6050_ReadRegs(uint8_t reg,uint8_t * buf,uint8_t len)
+static HAL_StatusTypeDef MPU6050_ReadRegs(uint8_t reg,uint8_t * buf,uint8_t len)
 {
-    HAL_I2C_Mem_Read(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,buf,len,100);
+    return HAL_I2C_Mem_Read(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,buf,len,100);
 }
 
 
 //初始化MPU6050,并且通过1秒钟的静止取样，计算陀螺仪z轴的零点偏移bias_z,该函数只需要在程序开始时调用一次即可
 void IMU_Init(void)
 {
+    uint8_t check_id = 0;
+    MPU6050_ReadRegs(0x75, &check_id, 1); //读取MPU6050的WHO_AM_I寄存器，检查设备ID是否正确
+    if (check_id != 0x68) //如果设备ID不正确，则返回
+    {
+        printf("MPU6050 ID error: 0x%02X\r\n", check_id); //打印错误信息
+        //设备ID不正确，可能是I2C通信失败或者设备损坏
+        while(1); //死循环，等待调试
+    }
+    else
+    {
+        printf("MPU6050 ID correct\r\n", check_id); //打印设备ID
+    }
+
+
     MPU6050_WriteReg(0x6B, 0x00); //解除休眠模式
     HAL_Delay(50);
     MPU6050_WriteReg(0x1A, 0x03); //设置数字低通滤波器,过滤毛刺
@@ -54,10 +68,10 @@ void IMU_Init(void)
     for(int i = 0; i < 1000; i++) //读取1000次陀螺仪z轴的原始数据，求平均值作为零点偏移
     {
         MPU6050_ReadRegs(0x47, buf, 2); //读取陀螺仪数据寄存器
-        bias_z += ((int16_t)(buf[0] << 8) | buf[1]) / 65.5f; //读取z轴原始数据，高8位在前，低8位在后，并转换为角速度，单位为度/秒（dps）
+        bias_z += ((int16_t)((uint16_t)buf[0] << 8) | buf[1]) ; //读取z轴原始数据，高8位在前，累加
         HAL_Delay(1); //延时1ms
     }
-    bias_z /= 1000.0f; //计算平均值,作为零点偏移
+    bias_z = bias_z / 1000.0f / 65.5f; //计算平均值,转换单位:度/秒，作为零点偏移
 }
 
 //简介：获取陀螺仪的原始数据,得到z轴的角速度,并通过积分得到航向角yaw,注意：该函数需要在循环中不断调用(比如，在主循环中每隔10ms调用)，才能得到正确的航向角yaw
@@ -65,8 +79,12 @@ void IMU_Init(void)
 void MPU6050_Update_Yaw(void)
 {
     uint8_t buf[2];//存放读取的陀螺仪数据
-    MPU6050_ReadRegs(0x47, buf, 2); //读取陀螺仪数据寄存器
-    int16_t gyro_z = ((int16_t)(buf[0] << 8) | buf[1]);//读取z轴原始数据，高8位在前，低8位在后
+    if(MPU6050_ReadRegs(0x47, buf, 2) != HAL_OK) //读取MPU6050的陀螺仪数据寄存器，如果读取失败，则返回错误码
+    {
+        printf("MPU6050 read error\r\n"); //打印错误信息
+        return; //如果读取失败，则返回
+    }
+    int16_t gyro_z = ((int16_t)((uint16_t)buf[0] << 8) | buf[1]);//读取z轴原始数据，高8位在前，低8位在后
     float gyro_z_dps = gyro_z / 65.5f - bias_z; //将原始数据转换为角速度,再减去零点偏移，单位为度/秒（dps）
 
     //如果角速度小于0.5度/秒，则认为是噪声，直接将角速度置为0
@@ -103,3 +121,32 @@ float IMU_GetYaw(void)
 {
     return yaw; //返回当前的航向角
 }
+
+//简介：判断小车是否已经转到了目标角度(误差在+-2度以内),返回值为uint8_t类型，1表示已经到达目标角度，0表示还没有到达目标角度
+uint8_t IMU_IsAtTargetYaw(float target_yaw)
+{
+    float current_yaw = IMU_GetYaw(); //获取当前的航向角
+    float diff = current_yaw - target_yaw; //计算当前航向角与目标航向角的差值
+
+    //将差值限制在-180到180度之间
+    if (diff > 180.0f)
+    {
+        diff -= 360.0f;
+    }
+    else if (diff < -180.0f)
+    {
+        diff += 360.0f;
+    }
+
+    //如果差值在-2到2度之间，则认为已经到达目标航向角，返回1，否则返回0
+    if (diff > -2.0f && diff < 2.0f)
+    {
+        return 1; //已经到达目标航向角
+    }
+    else
+    {
+        return 0; //还没有到达目标航向角
+    }
+}
+
+
