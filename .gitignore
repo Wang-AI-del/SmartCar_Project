@@ -1,20 +1,56 @@
-# Keil 编译垃圾
+# ==========================================================
+#  SmartCar_Project  .gitignore
+#
+#  原则：
+#    ✅ 提交「源码 + 工程文件」→ 任何人 clone 下来都能直接编译
+#    ❌ 忽略「编译产物 + 个人 GUI 设置」
+#
+#  说明：Core/ 和 Drivers/ 虽然由 CubeMX 生成，但其中
+#        USER CODE BEGIN/END 之间是手写代码，必须提交，
+#        否则重新生成后这些代码会丢失，工程跑不起来。
+# ==========================================================
+
+# ---------- Keil 编译产物 ----------
 Objects/
 Listings/
+MDK-ARM/SmartCar_Project/          # Keil 输出目录（.o/.axf/.lnp/.sct/.htm 等）
 *.o
 *.d
 *.crf
 *.axf
 *.hex
 *.map
+*.dep
+*.lnp
+*.sct
+*.lst
+*.bak
+*.iex
+*.__i
+*.build_log.htm
 
-# CubeMX 生成的底层代码（重要！大家本地生成即可，绝不提交）
-Core/
-Drivers/
-MDK-ARM/STM32F103VET6/
-MDK-ARM/SmartCar_Project.uvguix.巴巴博懿
-MDK-ARM/SmartCar_Project.uvguix.Wsn
-MDK-ARM/SmartCar_Project.uvguix.Wsn
-*.uvprojx
+# ---------- Keil 个人设置（不同电脑不同，不提交） ----------
+*.uvguix.*
 *.uvoptx
-MDK-ARM/
+DebugConfig/
+
+# ---------- 打包输出 ----------
+release/
+*.zip
+
+# ---------- 本地临时目录 / 分析脚本 ----------
+_tmp/
+_v6/
+_v7/
+_v8/
+_bt/
+_mate/
+_scan/
+_drc/
+_dsc/
+*.log
+
+# ---------- 系统 ----------
+Thumbs.db
+desktop.ini
+.DS_Store
