@@ -106,6 +106,7 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 	Bt_Init(&huart1);          // 绑定 USB 串口，启动接收中断
+  Line_Init();               // 循迹白底标定（内部阻塞 1.5 秒，上电时要放在白纸上）
   // 1. 初始化电机底层
   Motor_Init();
   

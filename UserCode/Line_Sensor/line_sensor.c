@@ -1,37 +1,158 @@
 #include "line_sensor.h"
+#include "adc.h"
+#include "bsp_uart.h"
 
-/*
- * 红外循迹模块（临时占位版）
- * 负责人：陈宇航
- *
- * ⚠️ 当前是占位实现，只保证工程能编译：
- *    Line_GetError()  永远返回 0（"在正中间"）
- *    Line_IsOnLine()  永远返回 0（"脱线"）
- *
- * 真正的算法（白底标定 + 加权重心）由陈宇航实现，直接替换本文件即可。
- * 接口约定见 line_sensor.h。
- */
+//============================================================
+//红外循迹模块（8路灰度传感器）
+//负责人：陈宇航
+//
+//实现分四步：
+//1.上电标定：每路都记住自己"对着白纸"时的读数，存进s_white[]
+//2.算黑度：dark=当前读数-白底读数（比白纸暗了多少）
+//3.算重心：pos=Σ(下标×黑度)/Σ黑度，落在0~7之间
+//4.算偏差：error=pos-3.5，负=线偏左，正=线偏右
+//
+//接口约定见line_sensor.h
+//============================================================
 
-/* 初始化 + 白底标定（占位） */
+
+//----------------宏定义----------------
+
+#define LS_NUM            8 //探头数量
+#define LS_WHITE_SAMPLES  32 //白底采样轮数（32个样本取平均）
+#define LS_SAMPLE_GAP_MS  1 //每轮之间的间隔，单位ms
+#define LS_STARTUP_DELAY  1500 //上电后留给"把车摆到白纸上"的时间，单位ms
+
+#define LS_MID            3.5f //8路的几何中心下标：(0+7)/2
+#define LS_DARK_TH        600 //8路黑度总和的阈值，低于它就算脱线
+
+
+//----------------模块内部变量----------------
+//s_前缀=static，只在本文件可见，别的文件改不到
+
+static uint32_t s_white[8]; //8路各自的白底值，上电标定得到
+static uint16_t s_calib_ok=0; //标定是否成功：0=不可用，1=可用
+static float   s_error; //上一次算出的偏差，专供Line_GetError()读
+static uint8_t s_on_line; //上一次是否在线，专供Line_IsOnLine()读
+
+
+//----------------初始化+白底标定----------------
+//流程：等1.5秒→采32轮求平均→校验合理性→通过才盖章
 void Line_Init(void)
 {
-    /* 真实现：上电时采样 20 次取平均，记录 8 路的白底值 */
+    //先等1.5秒，让人有时间把车平放到白纸上（八路都不能压到黑线）
+    HAL_Delay(LS_STARTUP_DELAY);
+
+    //8路各自的累加和。必须是uint32_t：32轮×最大4095远超16位范围
+    uint32_t sum[LS_NUM]={0};
+
+    //最小值/最大值，用来判断这次标定靠不靠谱
+    //初值故意取"极端值"（vmin取最大、vmax取最小），这样第一次比较必然成立
+    uint16_t vmin=0xFFFF;
+    uint16_t vmax=0;
+    int i,n;
+
+    //第一段：采32轮，每轮把8路各累加一次
+    //每轮之间延时1ms，是为了让32个样本互相独立
+    //（不延时的话32轮总共只要几十微秒，比DMA刷一轮还快，读到的是同一份数据）
+    for(i=0;i<LS_WHITE_SAMPLES;i++)
+    {
+        for(n=0;n<LS_NUM;n++)
+        {
+            sum[n]+=adc_dma_buf[n]; //adc_dma_buf由adc.c的DMA持续刷新，这里只读
+        }
+        HAL_Delay(LS_SAMPLE_GAP_MS);
+    }
+
+    //第二段：求平均得到白底值，同时统计8路里的最小值和最大值
+    for(i=0;i<8;i++)
+    {
+        uint16_t w = (uint16_t)(sum[i] / LS_WHITE_SAMPLES); //这一路的白底
+
+        if (w<vmin) vmin = w; //记录最小
+        if (w>vmax) vmax = w; //记录最大
+        s_white[i] = w; //直接写入；万一校验失败，靠s_calib_ok挡住，不会被拿去用
+    }
+
+    //第三段：合法性校验。三个条件任意成立一个，就判这次标定失败
+    //vmin<200：某一路读数接近0，探头贴地/短路了
+    //vmax>3900：某一路顶到满量程，探头浮空、没接好或者对着空气
+    //span>800：8路之间差得太多，说明有探头坏了，或者上电时压在黑线上
+    if (vmin < 200 || vmax > 3900 || (vmax - vmin) > 800)
+    {
+        s_calib_ok = 0; //明确标记"不可用"
+        //打印失败原因，便于串口定位：min最小值、max最大值、span极差
+        printf("LINE INIT FAIL  min=%u max=%u span=%u\r\n",
+               (unsigned)vmin, (unsigned)vmax, (unsigned)(vmax - vmin));
+        return; //直接退出，下面打印白底那行不会执行
+    }
+
+    //打印8路白底值供核对。正常应该在2000附近，且8个数彼此接近
+    printf("%d %d %d %d %d %d %d %d\r\n",s_white[0],s_white[1],s_white[2],s_white[3],s_white[4],s_white[5],s_white[6],s_white[7]);
+
+    s_calib_ok=1; //全部走完才盖章，这是唯一"授权模块开始工作"的地方
 }
 
-/* 每 10ms 刷新一次（占位） */
+
+//----------------每10ms刷新一次----------------
+//只往s_error/s_on_line这两个缓存变量里写，别的地方只读它们
 void Line_Update(void)
 {
-    /* 真实现：算黑度 d[i]、加权重心 pos、脱线判断 */
+    //入口第一件事先挡门：没标定成功就直接报脱线
+    //绝不能拿没标定的白底去算重心，否则会算出"车在正中间"这种假数据
+    if (!s_calib_ok)
+    {
+        s_error=LINE_ERROR_OFFLINE;
+        s_on_line=0;
+        return;
+    }
+
+    //sum_dark：8路黑度总和（分母，也代表"强度"）
+    //sum_pos：(下标×黑度)的和（分子，位置加权后的总和）
+    //两个都必须uint32_t：sum_pos最大7×4095×8≈23万，16位装不下
+    uint32_t sum_dark=0;
+    uint32_t sum_pos=0;
+
+    for(int i=0;i<LS_NUM;i++)
+    {
+        //两边都先转成int再相减。
+        //不转的话是无符号运算，0-5会变成43亿这种天文数字，而不是-5
+        int d=(int)adc_dma_buf[i]-(int)s_white[i];
+
+        if (d<0) d=0; //噪声导致的负黑度按0处理
+
+        sum_dark+=(uint32_t)d; //累加强度
+        sum_pos+= (uint32_t)(i*d); //累加"第几路×这一路有多黑"
+    }
+
+    //八路加起来还没到阈值，说明一个都没压到线→判脱线
+    if (sum_dark<LS_DARK_TH)
+    {
+        s_error=LINE_ERROR_OFFLINE;
+        s_on_line=0;
+        return; //必须return，否则下面会除0
+    }
+
+    //加权重心：除以强度总和得到0~7的位置，再减中心3.5变成偏差
+    //两个(float)强转不能省：uint32_t直接相除是整数除法，小数会被整个砍掉，
+    //位置只能得到0、1、2这种整数，分辨率退化成8mm，车会一格一格地抖
+    s_error=(float)sum_pos/(float)sum_dark-LS_MID;
+
+    s_on_line=1; //走到这里说明在线，且偏差有效
 }
 
-/* 偏差值（占位） */
+
+//----------------对外接口：偏差----------------
+//单位是"探头间距"（约8mm），负=线偏左，正=线偏右
+//只搬运s_error，不在这里重新读ADC——计算只在Line_Update里做
 float Line_GetError(void)
 {
-    return 0.0f;                 /* 0 = 正中间 */
+    return s_error; //0=正中间，99.0=脱线
 }
 
-/* 是否在线（占位） */
+
+//----------------对外接口：是否在线----------------
 uint8_t Line_IsOnLine(void)
 {
-    return 0;                    /* 0 = 脱线（状态机会立刻结束弧道） */
+    return s_on_line; //0=脱线，1=在线
 }
