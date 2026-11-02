@@ -1,6 +1,7 @@
 #include "imu.h"
 #include "i2c.h"
 #include "bsp_timer.h"
+#include "stdio.h"
 
 //MPU6050设备的地址
 #define MPU6050_ADDR 0xD0
@@ -54,7 +55,7 @@ void IMU_Init(void)
     }
     else
     {
-        printf("MPU6050 ID correct\r\n", check_id); //打印设备ID
+        printf("MPU6050 correct! ID :0x%02x\r\n", check_id); //打印设备ID
     }
 
 
