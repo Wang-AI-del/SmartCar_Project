@@ -2,18 +2,19 @@
 #  SmartCar_Project  .gitignore
 #
 #  原则：
-#    ✅ 提交「源码 + 工程文件」→ 任何人 clone 下来都能直接编译
-#    ❌ 忽略「编译产物 + 个人 GUI 设置」
+#    提交「源码 + 工程文件」→ 任何人 clone 下来都能直接编译
+#    忽略「编译产物 + 个人 GUI 设置」
 #
-#  说明：Core/ 和 Drivers/ 虽然由 CubeMX 生成，但其中
-#        USER CODE BEGIN/END 之间是手写代码，必须提交，
-#        否则重新生成后这些代码会丢失，工程跑不起来。
+#  ⚠️ 注意：.gitignore 不支持「行尾注释」，
+#      # 必须单独占一行，否则整行会被当成匹配模式！
 # ==========================================================
 
-# ---------- Keil 编译产物 ----------
+# ---- Keil 输出目录（.o/.axf/.lnp/.sct/.htm/.dep 都在里面）----
+MDK-ARM/SmartCar_Project/
 Objects/
 Listings/
-MDK-ARM/SmartCar_Project/          # Keil 输出目录（.o/.axf/.lnp/.sct/.htm 等）
+
+# ---- 编译产物文件 ----
 *.o
 *.d
 *.crf
@@ -27,18 +28,25 @@ MDK-ARM/SmartCar_Project/          # Keil 输出目录（.o/.axf/.lnp/.sct/.htm 
 *.bak
 *.iex
 *.__i
+*.htm
 *.build_log.htm
 
-# ---------- Keil 个人设置（不同电脑不同，不提交） ----------
+# ---- Keil 个人设置（每台电脑不同）----
 *.uvguix.*
 *.uvoptx
 DebugConfig/
 
-# ---------- 打包输出 ----------
+# ---- 打包输出 ----
 release/
 *.zip
 
-# ---------- 本地临时目录 / 分析脚本 ----------
+# ---- 过程文档（对话导出，不适合入库）----
+DS项目情况咨询*.html
+DS项目情况咨询*.pdf
+TypeC改线指引.html
+TypeC改线指引.pdf
+
+# ---- 本地临时目录 / 分析脚本 ----
 _tmp/
 _v6/
 _v7/
@@ -50,7 +58,7 @@ _drc/
 _dsc/
 *.log
 
-# ---------- 系统 ----------
+# ---- 系统文件 ----
 Thumbs.db
 desktop.ini
 .DS_Store
