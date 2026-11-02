@@ -173,9 +173,10 @@ int main(void)
     if (HAL_GetTick() - adc_t >= 500)          // 每 500ms 打一行
     {
         adc_t = HAL_GetTick();
-        printf("ADC: %4u %4u %4u %4u %4u %4u %4u %4u\r\n",
+        printf("ADC: %4u %4u %4u %4u %4u %4u %4u %4u  err=%d\r\n",
                adc_dma_buf[0], adc_dma_buf[1], adc_dma_buf[2], adc_dma_buf[3],
-               adc_dma_buf[4], adc_dma_buf[5], adc_dma_buf[6], adc_dma_buf[7]);
+               adc_dma_buf[4], adc_dma_buf[5], adc_dma_buf[6], adc_dma_buf[7],
+               (int)(Line_GetError() * 100.0f));
     }
   }
   /* USER CODE END 3 */
