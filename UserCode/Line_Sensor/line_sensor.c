@@ -24,8 +24,10 @@
 #define LS_STARTUP_DELAY  1500 //上电后留给"把车摆到白纸上"的时间，单位ms
 
 #define LS_MID            3.5f //8路的几何中心下标：(0+7)/2
-#define LS_DARK_TH        600 //8路黑度总和的阈值，低于它就算脱线
-
+#define LS_DARK_TH        300//8路黑度总和的阈值，低于它就算脱线
+#define LS_BLACK_REF      4000 //黑线的典型读数，用来当"满量程"；换黑线材质要重测
+#define LS_DARK_FULL      1000 //归一化后的满量程
+#define LS_LPF_ALPHA      0.3f//一阶滞后滤波系数
 
 //----------------模块内部变量----------------
 //s_前缀=static，只在本文件可见，别的文件改不到
@@ -117,10 +119,13 @@ void Line_Update(void)
     {
         //两边都先转成int再相减。
         //不转的话是无符号运算，0-5会变成43亿这种天文数字，而不是-5
-        int d=(int)adc_dma_buf[i]-(int)s_white[i];
-
+		int w=(int)s_white[i]; //这一路的白底
+        int d=(int)adc_dma_buf[i]-w;
+        int span=LS_BLACK_REF-w; //这一路的满量程=黑线读数-白底读数
+		if (span<100) span=100;
         if (d<0) d=0; //噪声导致的负黑度按0处理
-
+        if (d>span) d=span; //超过黑线读数按满量程算，防止归一化后大于1000
+		d=d*LS_DARK_FULL/span;
         sum_dark+=(uint32_t)d; //累加强度
         sum_pos+= (uint32_t)(i*d); //累加"第几路×这一路有多黑"
     }
@@ -136,7 +141,9 @@ void Line_Update(void)
     //加权重心：除以强度总和得到0~7的位置，再减中心3.5变成偏差
     //两个(float)强转不能省：uint32_t直接相除是整数除法，小数会被整个砍掉，
     //位置只能得到0、1、2这种整数，分辨率退化成8mm，车会一格一格地抖
-    s_error=(float)sum_pos/(float)sum_dark-LS_MID;
+	float raw=(float)sum_pos/(float)sum_dark-LS_MID;
+	if(!s_on_line)s_error=raw;
+    s_error=(1-LS_LPF_ALPHA)*s_error+LS_LPF_ALPHA*raw;
 
     s_on_line=1; //走到这里说明在线，且偏差有效
 }
