@@ -49,9 +49,11 @@ void IMU_Init(void)
     MPU6050_ReadRegs(0x75, &check_id, 1); //读取MPU6050的WHO_AM_I寄存器，检查设备ID是否正确
     if (check_id != 0x68) //如果设备ID不正确，则返回
     {
-        printf("MPU6050 ID error: 0x%02X\r\n", check_id); //打印错误信息
+        printf("MPU6050 ID error: 0x%02X, skip init\r\n", check_id); //打印错误信息
         //设备ID不正确，可能是I2C通信失败或者设备损坏
-        while(1); //死循环，等待调试
+        //直接返回而不是死循环：IMU 不在时整车降级运行（yaw 恒为 0），
+        //避免一个传感器故障导致整车卡死、连串口都不再输出
+        return;
     }
     else
     {

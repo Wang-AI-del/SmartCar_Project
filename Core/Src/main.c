@@ -119,7 +119,7 @@ int main(void)
   // 4. 打印一句开机成功（如果你接了串口的话）
   printf("System Init OK! Ready to run.\r\n");
 	
-	//IMU_Init();
+	IMU_Init();
 	Bsp_Timer_Init();
 
 	/* ============== 左右轮标定测试 ==============
@@ -163,7 +163,7 @@ int main(void)
 		if (now - last_time >= 10) {        // 10ms 定拍 = 100Hz
         last_time = now;
         Line_Update();             // 刷新循迹偏差（必须在 App_Run 之前）
-        //MPU6050_Update_Yaw();      // 姿态积分（每 10ms 一次）
+        MPU6050_Update_Yaw();      // 姿态积分（每 10ms 一次）
         App_Run();                 // 状态机 + PD
     }
     Indicator_Task();              // 声光可以每圈都跑，非阻塞的
