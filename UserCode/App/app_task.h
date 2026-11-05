@@ -31,4 +31,8 @@ void App_SetRouteLegs(const uint8_t *legs, uint8_t n);
 // 支持：L / X / LXL / S(start) / T(stop) / M<l>,<r> / ?
 void App_Command(const char *cmd);
 
+// 把当前状态转成一句人能看懂的文字，用于串口打印
+// 例："RUN S0 STR" / "DONE S3 -" / "FAULT S1 ARC"
+const char *App_GetStateText(void);
+
 #endif

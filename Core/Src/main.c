@@ -105,22 +105,68 @@ int main(void)
   MX_TIM3_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-	Bt_Init(&huart1);          // 绑定 USB 串口，启动接收中断
-  Line_Init();               // 循迹白底标定（内部阻塞 1.5 秒，上电时要放在白纸上）
-  // 1. 初始化电机底层
+	/* ---- 蓝牙 HC-05 默认 9600，而 CubeMX 里 USART1 配的是 115200 ----
+	 * 不改回来，蓝牙收到的全是乱码（就是现在这个现象）。
+	 * 手机 App 里显示的波特率对透传没有意义，真正生效的是这一行。 */
+	huart1.Init.BaudRate = 9600;
+	HAL_UART_Init(&huart1);
+
+	/* ---- 备用：如果 9600 还是乱码，把下面改成 1 重新烧录 ----
+	 * 程序会依次用 6 种波特率重复发送带标记的文字，
+	 * 手机上哪一段能正常读出 "BAUD=xxxxx OK"，就用那个值。 */
+#define BT_BAUD_SCAN 0
+
+	/* ---- IMU 开关：1=使用 MPU6050，0=完全不碰 I2C（板子 I2C 坏时用） ---- */
+#define IMU_ENABLE   1
+
+	/* ---- 蓝牙收发专项测试：1=只测串口（回显+每秒发送），0=正常 ---- */
+#define BT_TEST_MODE 0
+
+	/* ---- 循迹专项调试：1=每 400ms 打印 8 路黑度，0=打印运行状态 ---- */
+#define LINE_TEST_MODE 1
+
+#if BT_BAUD_SCAN
+	{
+		static const uint32_t bauds[6] = {9600, 19200, 38400, 57600, 115200, 4800};
+		static volatile uint8_t run = 1;
+		while (run)
+		{
+			for (int i = 0; i < 6; i++)
+			{
+				huart1.Init.BaudRate = bauds[i];
+				HAL_UART_Init(&huart1);
+				for (int k = 0; k < 4; k++)
+				{
+					printf("# BAUD=%lu OK #\r\n", (unsigned long)bauds[i]);
+					HAL_Delay(250);
+				}
+				HAL_Delay(800);
+			}
+		}
+	}
+#endif
+
+	Bt_Init(&huart1);          // 绑定串口（蓝牙），启动接收中断
+
+  printf("\r\n========== BOOT ==========\r\n");
+
+  printf("[1] Motor_Init ...\r\n");
   Motor_Init();
-  
-  // 2. 初始化应用层状态机
-  App_Init();
-  
-	// 3.初始化声光提示
-	Indicator_Init();
-	
-  // 4. 打印一句开机成功（如果你接了串口的话）
-  printf("System Init OK! Ready to run.\r\n");
-	
+
+  printf("[2] Line_Init (1.5s white calib, keep car still) ...\r\n");
+  App_Init();                /* 内部已调用 Line_Init()，这里不要再调一次 */
+
+  printf("[2] line ready = %d  (1=ok 0=fail)\r\n", (int)Line_IsReady());
+
+  Indicator_Init();
+
+  printf("[3] IMU_Init ...\r\n");
+#if IMU_ENABLE
 	IMU_Init();
+#endif
 	Bsp_Timer_Init();
+
+  printf("========== READY ==========\r\n");
 
 	/* ============== 左右轮标定测试 ==============
 	 * CALIB_MODE = 1：每次复位都跑一次标定（现在没有按键，先这样）
@@ -163,21 +209,41 @@ int main(void)
 		if (now - last_time >= 10) {        // 10ms 定拍 = 100Hz
         last_time = now;
         Line_Update();             // 刷新循迹偏差（必须在 App_Run 之前）
+#if IMU_ENABLE
         MPU6050_Update_Yaw();      // 姿态积分（每 10ms 一次）
+#endif
         App_Run();                 // 状态机 + PD
     }
     Indicator_Task();              // 声光可以每圈都跑，非阻塞的
 
-    /* ---- 8 路循迹 ADC 调试打印（验证完删掉）---- */
-    static uint32_t adc_t = 0;
-    if (HAL_GetTick() - adc_t >= 500)          // 每 500ms 打一行
+#if LINE_TEST_MODE
+    /* ---- 循迹专项：D0~D7 是归一化黑度（0=白底 1000=黑线）----
+     * 白纸上 8 个都接近 0；黑线压住哪一路，那一路就接近 1000 */
+    static uint32_t lt = 0;
+    if (HAL_GetTick() - lt >= 400)
     {
-        adc_t = HAL_GetTick();
-        printf("ADC: %4u %4u %4u %4u %4u %4u %4u %4u  err=%d\r\n",
+        lt = HAL_GetTick();
+        printf("D:%4u %4u %4u %4u %4u %4u %4u %4u | on=%d err=%4d rdy=%d\r\n",
+               Line_GetDark(0), Line_GetDark(1), Line_GetDark(2), Line_GetDark(3),
+               Line_GetDark(4), Line_GetDark(5), Line_GetDark(6), Line_GetDark(7),
+               (int)Line_IsOnLine(),
+               (int)(Line_GetError() * 100.0f),
+               (int)Line_IsReady());
+    }
+#else
+    /* ---- 运行状态：每 1 秒一行 ---- */
+    static uint32_t st_t = 0;
+    if (HAL_GetTick() - st_t >= 1000)
+    {
+        st_t = HAL_GetTick();
+        printf("ADC:%4u %4u %4u %4u %4u %4u %4u %4u | on=%d err=%4d | %s\r\n",
                adc_dma_buf[0], adc_dma_buf[1], adc_dma_buf[2], adc_dma_buf[3],
                adc_dma_buf[4], adc_dma_buf[5], adc_dma_buf[6], adc_dma_buf[7],
-               (int)(Line_GetError() * 100.0f));
+               (int)Line_IsOnLine(),
+               (int)(Line_GetError() * 100.0f),
+               App_GetStateText());
     }
+#endif
   }
   /* USER CODE END 3 */
 }

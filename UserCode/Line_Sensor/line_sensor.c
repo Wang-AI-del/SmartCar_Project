@@ -36,6 +36,7 @@ static uint32_t s_white[8]; //8路各自的白底值，上电标定得到
 static uint16_t s_calib_ok=0; //标定是否成功：0=不可用，1=可用
 static float   s_error; //上一次算出的偏差，专供Line_GetError()读
 static uint8_t s_on_line; //上一次是否在线，专供Line_IsOnLine()读
+static uint16_t s_dark[8]; //每一路的黑度（归一化后0~1000），只供调试查看
 
 
 //----------------初始化+白底标定----------------
@@ -126,6 +127,7 @@ void Line_Update(void)
         if (d<0) d=0; //噪声导致的负黑度按0处理
         if (d>span) d=span; //超过黑线读数按满量程算，防止归一化后大于1000
 		d=d*LS_DARK_FULL/span;
+        s_dark[i]=(uint16_t)d;    //存下来，调试时能看到哪一路看到黑线
         sum_dark+=(uint32_t)d; //累加强度
         sum_pos+= (uint32_t)(i*d); //累加"第几路×这一路有多黑"
     }
@@ -162,4 +164,21 @@ float Line_GetError(void)
 uint8_t Line_IsOnLine(void)
 {
     return s_on_line; //0=脱线，1=在线
+}
+
+
+//----------------对外接口：标定是否成功----------------
+//没有串口/蓝牙时，上层靠它决定是否允许发车；0 表示这次上电白底没标定成功
+uint8_t Line_IsReady(void)
+{
+    return s_calib_ok; //0=标定失败，1=可用
+}
+
+
+//----------------对外接口：某一路的黑度（调试用）----------------
+//返回归一化后的黑度 0~1000，0=白底，1000=黑线满量程
+//下标 0~7 从左到右，对应 D1~D8；越界返回 0
+uint16_t Line_GetDark(uint8_t i)
+{
+    return (i < 8) ? s_dark[i] : 0;
 }

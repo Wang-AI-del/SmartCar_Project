@@ -1,4 +1,4 @@
-#include "imu.h"
+﻿#include "imu.h"
 #include "i2c.h"
 #include "bsp_timer.h"
 #include "stdio.h"
@@ -30,14 +30,14 @@ float My_Filter(float new_data)
 //参数：reg表示指定的寄存器的地址，data表示写入的数据
 static void MPU6050_WriteReg(uint8_t reg,uint8_t data)
 {
-    HAL_I2C_Mem_Write(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,&data,1,100);
+    HAL_I2C_Mem_Write(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,&data,1,20);
 }
 
 //简介：读取MPU6050的指定寄存器中的多个字节
 //参数：reg表示指定寄存器的地址，buf表示存放读出数据的数组指针，len表示要读几个字节
 static HAL_StatusTypeDef MPU6050_ReadRegs(uint8_t reg,uint8_t * buf,uint8_t len)
 {
-    return HAL_I2C_Mem_Read(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,buf,len,100);
+    return HAL_I2C_Mem_Read(&hi2c1,MPU6050_ADDR,reg,I2C_MEMADD_SIZE_8BIT,buf,len,20);
 }
 
 
@@ -64,13 +64,34 @@ void IMU_Init(void)
     MPU6050_WriteReg(0x1C, 0x00); 
 
     uint8_t buf[2];
+    uint8_t fail = 0;      /* 连续读失败次数 */
+    uint16_t ok  = 0;      /* 成功采样次数 */
+
     for(int i = 0; i < 1000; i++) 
     {
-        MPU6050_ReadRegs(0x47, buf, 2); 
-        bias_z += ((int16_t)((uint16_t)buf[0] << 8) | buf[1]) ; 
+        if (MPU6050_ReadRegs(0x47, buf, 2) == HAL_OK)
+        {
+            bias_z += ((int16_t)((uint16_t)buf[0] << 8) | buf[1]);
+            ok++;
+            fail = 0;
+        }
+        else
+        {
+            /* 连续失败就放弃：I2C 总线异常时每次读要等满超时，
+             * 1000 次会卡 100 秒。这里最多等 20 次超时（约 0.4 秒）。 */
+            if (++fail >= 20)
+            {
+                printf("MPU6050 calibrate aborted\r\n");
+                bias_z = 0.0f;
+                return;
+            }
+        }
         HAL_Delay(1); 
     }
-    bias_z = bias_z / 1000.0f / 65.5f;
+
+    if (ok < 500) { printf("MPU6050 too few samples\r\n"); bias_z = 0.0f; return; }
+
+    bias_z = bias_z / (float)ok / 65.5f;
 }
 
 //简介：获取陀螺仪的原始数据,得到z轴的角速度,并通过积分得到航向角yaw,注意：该函数需要在循环中不断调用(比如，在主循环中每隔10ms调用)，才能得到正确的航向角yaw

@@ -47,4 +47,13 @@ float   Line_GetError(void);
 uint8_t Line_IsOnLine(void);
 
 
+//白底标定是否成功：1=成功（可用），0=失败（模块会一直报脱线）
+uint8_t Line_IsReady(void);
+
+
+//某一路的黑度（调试用）：归一化后 0~1000，0=白底，1000=黑线满量程
+//下标 0~7 从左到右对应 D1~D8
+uint16_t Line_GetDark(uint8_t i);
+
+
 #endif

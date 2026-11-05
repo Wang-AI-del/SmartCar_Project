@@ -27,6 +27,14 @@
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
 
+/* ---------------- 是否自动发车 ----------------
+ * AUTO_START_ENABLE = 1：复位后倒计时自动启动（没按键、没蓝牙时用）
+ * AUTO_START_ENABLE = 0：等按键或蓝牙命令启动（现在有蓝牙，用 S 命令启动）
+ * 蓝牙命令：S 启动 / T 急停 / L 选L / X 选X / ? 查状态 / M40,40 手动驱动
+ * ---------------------------------------------------------------------- */
+#define AUTO_START_ENABLE    0
+#define AUTO_START_DELAY_MS  3000   /* 自动模式下：每秒滴一声，滴完就走 */
+
 /* =========================================================================
  *  路线表
  *  每段只有两种：直道（靠 yaw 保持） / 弧道（靠循迹）
@@ -99,6 +107,14 @@ static uint8_t  manual_mode = 0;
 static int16_t  man_l = 0;
 static int16_t  man_r = 0;
 
+/* 自动发车 / 标定失败报警 */
+#if AUTO_START_ENABLE
+static uint8_t  auto_state = 0;      /* 0=未开始 1=倒计时中 2=已启动 */
+static uint32_t auto_t0    = 0;
+static uint8_t  auto_beep  = 0xFF;
+#endif
+static uint32_t alarm_t    = 0;
+
 /* =========================================================================
  *  内部工具
  * ========================================================================= */
@@ -165,6 +181,7 @@ static void Seg_Next(void)
         Motor_Stop();
         Indicator_LedOff();
         Indicator_Beep(500);
+        printf("[DONE] all segments done, laps=%d\r\n", (int)lap_cnt);
         return;
     }
 
@@ -184,7 +201,13 @@ static void Seg_Begin(void)
     last_yerr = 0.0f;
 
     if (s->type == SEG_STRAIGHT)
-        seg_yaw = IMU_GetYaw();    /* 关键：每进一个直道就重新对齐 */
+        seg_yaw = IMU_GetYaw();
+
+    printf("[SEG] begin #%d  %s  param=%d  yaw=%.1f\r\n",
+           (int)seg_idx,
+           (s->type == SEG_STRAIGHT) ? "STRAIGHT" : "ARC",
+           (int)s->param,
+           (double)seg_yaw);
 }
 
 /* =========================================================================
@@ -233,6 +256,8 @@ static void Run_Arc(void)
             /* 还没压上线：保持直行，超时判故障 */
             if (HAL_GetTick() - seg_t0 > ARC_ACQUIRE_MS)
             {
+                printf("[FAULT] ARC #%d no line within %d ms\r\n",
+                       (int)seg_idx, (int)ARC_ACQUIRE_MS);
                 st = ST_FAULT;
                 return;
             }
@@ -452,6 +477,54 @@ void App_Run(void)
     {
     case ST_IDLE:
         Motor_Stop();
+
+        /* ---- 白底标定失败：报警（只提示，不停机）----
+         * 标定失败时直道仍能走、状态机仍能跳段，便于排查其它环节 */
+        if (!Line_IsReady())
+        {
+            if (HAL_GetTick() - alarm_t >= 900)
+            {
+                alarm_t = HAL_GetTick();
+                Indicator_Beep(120);
+            }
+        }
+
+#if AUTO_START_ENABLE
+        /* ---- 自动发车：每秒滴一声倒计时，滴完立刻走 ---- */
+        if (auto_state == 0)
+        {
+            auto_state = 1;
+            auto_t0    = HAL_GetTick();
+            auto_beep  = 0xFF;
+        }
+
+        if (auto_state == 1)
+        {
+            uint32_t el  = HAL_GetTick() - auto_t0;
+            uint8_t  sec = (uint8_t)(el / 1000);
+
+            if (el < AUTO_START_DELAY_MS && sec != auto_beep)
+            {
+                auto_beep = sec;
+                Indicator_Beep(80);
+                printf("[COUNT] %d\r\n", (int)(AUTO_START_DELAY_MS / 1000 - sec));
+            }
+
+            if (el >= AUTO_START_DELAY_MS)
+            {
+                auto_state = 2;
+                seg_idx    = 0;
+                lap_cnt    = 0;
+                fault_rpt  = 0;
+                Indicator_LedOn();
+                Indicator_Beep(300);
+                printf("[GO] start running\r\n");
+                Seg_Begin();
+            }
+            break;
+        }
+#endif
+
         if (btn)
         {
             seg_idx   = 0;
@@ -486,4 +559,27 @@ void App_Run(void)
         st = ST_IDLE;
         break;
     }
+}
+
+/* 把状态转成一句话，供串口/蓝牙打印 */
+const char *App_GetStateText(void)
+{
+    static char s[24];
+    const char *stn = "?";
+    const char *tp  = "-";
+
+    switch (st)
+    {
+    case ST_IDLE:  stn = "IDLE";  break;
+    case ST_RUN:   stn = "RUN";   break;
+    case ST_DONE:  stn = "DONE";  break;
+    case ST_FAULT: stn = "FAULT"; break;
+    default:       stn = "?";     break;
+    }
+
+    if (route != 0 && seg_idx < route_len)
+        tp = (route[seg_idx].type == SEG_STRAIGHT) ? "STR" : "ARC";
+
+    snprintf(s, sizeof(s), "%s S%d %s", stn, (int)seg_idx, tp);
+    return s;
 }
