@@ -1,10 +1,51 @@
-﻿#include "imu.h"
+#include "imu.h"
 #include "i2c.h"
 #include "bsp_timer.h"
 #include "stdio.h"
 
-#define MPU6050_ADDR 0xD0//MPU6050设备的地址
+#define MPU6050_ADDR 0xD0//MPU6050设备的地址（8位写地址，7位地址=0x68）
 #define FILTER_SIZE 5//滤波器的大小，用于对陀螺仪数据进行滤波，减小噪声影响
+
+/* ---------------- I2C 扫描 + 地址诊断 ----------------
+ * 目的：把 I2C 总线上真实存在的设备地址打印到蓝牙，
+ *       用来判断是"模块没接上"还是"AD0 接高导致地址变成 0x69"。
+ */
+static void IMU_ScanBus(void)
+{
+    uint8_t found = 0;
+
+    printf("[IMU] I2C1 scan (7-bit addr):");
+
+    for (uint8_t a = 0x08; a <= 0x77; a++)
+    {
+        if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(a << 1), 1, 5) == HAL_OK)
+        {
+            printf(" 0x%02X", (unsigned)a);   /* 同一行输出，避免被分包截断 */
+            found++;
+        }
+    }
+
+    if (!found) printf(" none (no power / no pull-up / SDA-SCL open)");
+    printf("\r\n");
+}
+
+/* 读一个 7 位地址的 WHO_AM_I 并打印，成功返回该地址，失败返回 0 */
+static uint8_t IMU_TryAddr(uint8_t addr7)
+{
+    uint8_t id = 0;
+
+    if (HAL_I2C_Mem_Read(&hi2c1, (uint16_t)(addr7 << 1), 0x75,
+                         I2C_MEMADD_SIZE_8BIT, &id, 1, 20) == HAL_OK)
+    {
+        printf("[IMU] addr 0x%02X -> WHO_AM_I = 0x%02X\r\n", (unsigned)addr7, (unsigned)id);
+        if (id == 0x68) return addr7;
+    }
+    else
+    {
+        printf("[IMU] addr 0x%02X -> no ACK\r\n", (unsigned)addr7);
+    }
+    return 0;
+}
 
 static float yaw = 0.0f; //静态变量保存当前的航向角
 static uint32_t last_time = 0; //静态变量保存上一次更新时间
@@ -46,14 +87,39 @@ void IMU_Init(void)
 {
     uint8_t check_id = 0;
     MPU6050_ReadRegs(0x75, &check_id, 1); 
-    if (check_id != 0x68) 
+
+    /* ---- 兼容性判断 ----
+     * 正宗 MPU6050 的 WHO_AM_I = 0x68。
+     * 但市面上大量"GY-521"模块实际装的是 MPU6500 / MPU9250 系列，
+     * ID 在 0x70~0x74 之间（实测这块是 0x74）。
+     * 这批芯片的寄存器映射与 MPU6050 基本一致：
+     *   0x6B 电源管理 / 0x1A 低通 / 0x1B 陀螺量程 / 0x47 陀螺数据
+     *   ±500dps 对应 65.5 LSB/(°/s)，与本代码完全兼容。
+     * 所以这里放宽判断，不再只认 0x68。 */
+    if (check_id == 0x68)
     {
-        printf("MPU6050 ID error: 0x%02X, skip init\r\n", check_id); 
-        return;
+        printf("[IMU] MPU6050 detected, WHO_AM_I=0x68\r\n");
+    }
+    else if (check_id >= 0x70 && check_id <= 0x74)
+    {
+        printf("[IMU] compatible IMU (MPU6500/9250 class), WHO_AM_I=0x%02X\r\n",
+               (unsigned)check_id);
     }
     else
     {
-        printf("MPU6050 correct! ID :0x%02x\r\n", check_id); 
+        printf("[IMU] unknown IMU, WHO_AM_I=0x%02X, skip init\r\n", (unsigned)check_id);
+
+        /* ---- 诊断：把总线上真实存在的地址打印出来 ----
+         * 用来区分三种情况：
+         *   1) 扫到 0x68 但 WHO_AM_I 不对  -> 芯片型号不对/损坏
+         *   2) 扫到 0x69                    -> AD0 被接了高电平
+         *   3) 一个都没扫到                 -> 没供电/没接/PB6PB7 断/无上拉
+         */
+        printf("[IMU] --- diagnosing I2C bus ---\r\n");
+        IMU_TryAddr(0x68);
+        IMU_TryAddr(0x69);
+        IMU_ScanBus();
+        return;
     }
 
 
