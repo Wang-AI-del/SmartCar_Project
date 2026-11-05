@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -123,7 +123,7 @@ int main(void)
 #define BT_TEST_MODE 0
 
 	/* ---- 循迹专项调试：1=每 400ms 打印 8 路黑度，0=打印运行状态 ---- */
-#define LINE_TEST_MODE 1
+#define LINE_TEST_MODE 0
 
 #if BT_BAUD_SCAN
 	{

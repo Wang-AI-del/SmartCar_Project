@@ -1,4 +1,4 @@
-#include "app_task.h"
+﻿#include "app_task.h"
 #include "motor.h"
 #include "line_sensor.h"
 #include "imu.h"
@@ -17,7 +17,7 @@
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
 #define KP_LINE            8.0f    /* 循迹 比例 */
-#define KD_LINE            4.0f    /* 循迹 微分 */
+#define KD_LINE            2.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */

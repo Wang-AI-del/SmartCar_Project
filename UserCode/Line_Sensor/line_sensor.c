@@ -1,4 +1,4 @@
-#include "line_sensor.h"
+﻿#include "line_sensor.h"
 #include "adc.h"
 #include "bsp_uart.h"
 
@@ -25,7 +25,7 @@
 
 #define LS_MID            3.5f //8路的几何中心下标：(0+7)/2
 #define LS_DARK_TH        300//8路黑度总和的阈值，低于它就算脱线
-#define LS_BLACK_REF      4000 //黑线的典型读数，用来当"满量程"；换黑线材质要重测
+#define LS_BLACK_REF      3960 //黑线的典型读数，用来当"满量程"；换黑线材质要重测
 #define LS_DARK_FULL      1000 //归一化后的满量程
 #define LS_LPF_ALPHA      0.3f//一阶滞后滤波系数
 
