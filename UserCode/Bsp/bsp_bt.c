@@ -14,9 +14,14 @@ static volatile uint16_t rx_tail = 0;                     /* 读指针（主循�
 
 static char    line_buf[BT_LINE_MAX];                     /* 正在拼的行 */
 static uint8_t line_len = 0;
+static volatile uint32_t last_rx_tick = 0;                /* 最后一个字节的到达时刻 */
 
 static char    ready_buf[BT_LINE_MAX];                    /* 已完成的行 */
 static volatile uint8_t ready_flag = 0;
+
+/* 没有换行符时，靠"空闲超时"把已有字节当成一整行
+ * 很多蓝牙/串口 App 默认不发送 \r\n，没有这个机制的话命令永远解析不到 */
+#define BT_IDLE_FLUSH_MS   80
 
 /* =========================================================================
  *  初始化
@@ -77,6 +82,8 @@ static void Bt_Scan(void)
         char c = (char)rx_buf[rx_tail];
         rx_tail = (uint16_t)((rx_tail + 1) % BT_RX_BUF_SIZE);
 
+        last_rx_tick = HAL_GetTick();          /* 记录最近一次收到字节的时间 */
+
         if (c == '\r' || c == '\n')
         {
             if (line_len > 0 && !ready_flag)
@@ -103,6 +110,16 @@ uint8_t Bt_GetLine(char *buf, uint8_t size)
     if (buf == 0 || size < 2) return 0;
 
     Bt_Scan();
+
+    /* 没有换行符的 App：字节收完静默 80ms 就当一行结束 */
+    if (!ready_flag && line_len > 0 &&
+        (HAL_GetTick() - last_rx_tick) >= BT_IDLE_FLUSH_MS)
+    {
+        memcpy(ready_buf, line_buf, line_len);
+        ready_buf[line_len] = '\0';
+        ready_flag = 1;
+        line_len = 0;
+    }
 
     if (!ready_flag) return 0;
 

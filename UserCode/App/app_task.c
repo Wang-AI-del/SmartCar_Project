@@ -1,10 +1,11 @@
-﻿#include "app_task.h"
+#include "app_task.h"
 #include "motor.h"
 #include "line_sensor.h"
 #include "imu.h"
 #include "app_indicator.h"
 #include "bsp_bt.h"
 #include <stdio.h>
+#include <stdlib.h>      /* strtol */
 
 /* =========================================================================
  *  可调参数区（全部需要实测确定，先给经验初值）
@@ -374,21 +375,41 @@ void App_Command(const char *cmd)
         return;
     }
 
-    /* ---- M<左>,<右> 手动驱动，例如 M40,40 ---- */
+    /* ---- M<左>,<右> 手动驱动，例如 M40,40 ----
+     * 分隔符宽容：英文逗号、中文逗号（，）、空格都能识别。
+     * 手机上很容易打出全角逗号，原来的 sscanf("%d,%d") 会直接失败。 */
     if (cmd[0] == 'M' || cmd[0] == 'm')
     {
-        int l = 0, r = 0;
+        char *p   = (char *)cmd + 1;
+        char *end = 0;
+        long  l, r;
 
-        if (sscanf(cmd + 1, "%d,%d", &l, &r) == 2)
-        {
-            man_l = (int16_t)l;
-            man_r = (int16_t)r;
-            manual_mode = 1;
-            Bt_SendString("MANUAL\r\n");
-        }
-        else
+        l = strtol(p, &end, 10);
+        if (end == p)
         {
             Bt_SendString("ERR: use M<l>,<r>\r\n");
+            return;
+        }
+
+        p = end;
+        while (*p != '\0' && !((*p >= '0' && *p <= '9') || *p == '-' || *p == '+'))
+            p++;                       /* 跳过任意分隔符 */
+
+        r = strtol(p, &end, 10);
+        if (end == p)
+        {
+            Bt_SendString("ERR: use M<l>,<r>\r\n");
+            return;
+        }
+
+        man_l = (int16_t)l;
+        man_r = (int16_t)r;
+        manual_mode = 1;
+
+        {
+            char ack[44];
+            snprintf(ack, sizeof(ack), "MANUAL L=%d R=%d\r\n", (int)man_l, (int)man_r);
+            Bt_SendString(ack);
         }
         return;
     }
