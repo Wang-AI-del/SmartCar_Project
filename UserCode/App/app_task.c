@@ -12,14 +12,14 @@
  * ========================================================================= */
 
 #define BASE_SPEED        80       /* 直道基础速度 0~100 */
-#define ARC_SPEED         45       /* 弧道基础速度：弯道专用，比直道慢，才转得过 40cm 的弯 */
+#define ARC_SPEED         35       /* 弧道基础速度：降到 35，慢速过弯更稳 */
 #define SPEED_MIN         15       /* 单轮最低速度：降到 15，内轮可以更慢，转得更急 */
 
 #define TURN_MAX          36.0f    /* 循迹转向差速上限：36（原 45 略减），配合 KP 降低 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           12.0f    /* 循迹 比例：按实测降到 12，转向幅度约减 20% */
-#define KD_LINE            4.0f    /* 循迹 微分 */
+#define KP_LINE           10.0f    /* 循迹 比例：降到 10，转向更柔和 */
+#define KD_LINE            6.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */
@@ -29,6 +29,8 @@
 #define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
 #define ARC_SEARCH_SPEED  30.0f    /* 入弧搜索阶段速度：降速，给探头发现黑线的时间 */
 #define ARC_SEARCH_TURN   12.0f    /* 入弧搜索阶段航向修正上限 */
+#define ARC_SOFT_MS      250       /* 刚压上线的前 250ms 做转向软启动 */
+#define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
 
@@ -131,6 +133,7 @@ static uint8_t  auto_beep  = 0xFF;
 #endif
 static uint8_t  calib_fail_reported = 0;   /* 标定失败只报警一次 */
 static uint8_t  arc_prev_on = 0;           /* 上一拍的"在线"状态，用于进出线边沿检测 */
+static uint32_t arc_in_tick = 0;           /* 本段刚压上线的时刻（用于软启动） */
 
 /* 标定失败是否发声：1=响一次（默认），0=完全不响 */
 #define LINE_FAIL_ALARM   1
@@ -217,6 +220,7 @@ static void Seg_Begin(void)
     lost_cnt  = 0;
     arc_seen  = 0;
     arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
+    arc_in_tick = 0;
     last_line = 0.0f;
     last_turn = 0.0f;
     last_yerr = 0.0f;
@@ -293,6 +297,7 @@ static void Run_Arc(void)
 
         if (on_now)
         {
+            arc_in_tick = HAL_GetTick();
             Indicator_Beep(120);
             printf("[LINE] IN  #%d err=%.2f\r\n",
                    (int)seg_idx, (double)Line_GetError());
@@ -377,6 +382,17 @@ static void Run_Arc(void)
     last_turn = turn;
 
     turn = Clampf(turn, -TURN_MAX, TURN_MAX);
+
+    /* ---- 入弧软启动 ----
+     * 刚压上线时，线往往只扫到最边上一路，err 直接到 ±3.5，
+     * 算出来的转向会被打满，车头一下甩出去。
+     * 这里在压线后的前 ARC_SOFT_MS 内把差速限在 ARC_SOFT_TURN，
+     * 等车头被拉正、线进入阵列中间后再恢复正常增益。 */
+    if (arc_in_tick != 0 && HAL_GetTick() - arc_in_tick < ARC_SOFT_MS)
+    {
+        if (turn >  ARC_SOFT_TURN) turn =  ARC_SOFT_TURN;
+        if (turn < -ARC_SOFT_TURN) turn = -ARC_SOFT_TURN;
+    }
 
     int16_t l = (int16_t)(ARC_SPEED + turn);
     int16_t r = (int16_t)(ARC_SPEED - turn);
@@ -550,6 +566,7 @@ void App_Init(void)
     lost_cnt  = 0;
     arc_seen  = 0;
     arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
+    arc_in_tick = 0;
     last_line = 0.0f;
     last_turn = 0.0f;
     last_yerr = 0.0f;
