@@ -240,7 +240,7 @@ int main(void)
 #else
     /* ---- 运行状态：每 1 秒一行 ---- */
     static uint32_t st_t = 0;
-    if (HAL_GetTick() - st_t >= 1000)
+    if (HAL_GetTick() - st_t >= 2000)
     {
         st_t = HAL_GetTick();
         printf("ADC:%4u %4u %4u %4u %4u %4u %4u %4u | on=%d err=%4d | %s\r\n",

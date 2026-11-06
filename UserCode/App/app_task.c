@@ -11,14 +11,14 @@
  *  可调参数区（全部需要实测确定，先给经验初值）
  * ========================================================================= */
 
-#define BASE_SPEED        50       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
+#define BASE_SPEED        70       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
 #define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
 
 #define TURN_MAX          30.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           10.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
-#define KD_LINE            2.0f    /* 循迹 微分 */
+#define KP_LINE           20.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
+#define KD_LINE            5.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */
@@ -57,9 +57,9 @@ typedef struct
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 2000 },                /* A→B 约 140cm；宁可短，弧道会直行补上 */
+    { SEG_STRAIGHT, 10000 },                /* A→B 约 140cm；宁可短，弧道会直行补上 */
     { SEG_ARC,      ARC_LOST_TICKS },      /* B→C  右弧 */
-    { SEG_STRAIGHT, 2000 },                /* C→D */
+    { SEG_STRAIGHT, 10000 },                /* C→D */
     { SEG_ARC,      ARC_LOST_TICKS }       /* D→A  左弧 → 结束停车 */
 };
 
@@ -168,7 +168,7 @@ static void Seg_Begin(void);
 
 static void Seg_Next(void)
 {
-    Indicator_Beep(50);            /* 每段切换响一声，调参时靠它听进度 */
+    /* 段切换的声音统一放到 Seg_Begin() 里按新段类型发，这里不再响 */
     seg_idx++;
 
     if (route == 0 || seg_idx >= route_len)
@@ -207,6 +207,18 @@ static void Seg_Begin(void)
 
     if (s->type == SEG_STRAIGHT)
         seg_yaw = IMU_GetYaw();
+
+    /* ---- 段切换提示音（用时长区分，非阻塞）----
+     * 第 0 段          ：长响 300ms —— 发车
+     * 进入弧道（ARC）   ：短响  80ms —— 嘀（进弯）
+     * 回到直道（出弯）  ：中响 250ms —— 嘀——（出弯）
+     * 靠听就能知道车走到哪一段，调车时不用一直盯串口。 */
+    if (seg_idx == 0)
+        Indicator_Beep(300);                  /* 发车 */
+    else if (s->type == SEG_ARC)
+        Indicator_Beep(80);                   /* 进弯道：短促一声 */
+    else
+        Indicator_Beep(250);                  /* 出弯道：较长一声 */
 
     printf("[SEG] begin #%d  %s  param=%d  yaw=%.1f\r\n",
            (int)seg_idx,
