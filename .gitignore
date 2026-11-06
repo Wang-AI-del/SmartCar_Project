@@ -62,3 +62,11 @@ _dsc/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# ---------- 调试与生成产物（不入库） ----------
+_tmp_pdf/
+_tmp/
+系统接线图.html
+系统接线图.pdf
+imu变更说明.html
+imu变更说明.pdf
