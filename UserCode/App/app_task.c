@@ -37,6 +37,17 @@
  * 注意：只影响弧内 PD，不影响串口打印的 err=、也不影响入弯方向。 */
 #define LINE_TRACK_SIGN   (-1.0f)
 #define ARC_SOFT_MS      250       /* 刚压上线的前 250ms 做转向软启动 */
+
+/* ---- 弧道「停车对准」----
+ * 压上黑线后先停一下，等滤波收敛、读到稳定偏差，
+ * 再用低速 + 大增益一边往前一边把偏差拉回 0，
+ * 等偏差连续多久都很小，才提速进入正常循迹。 */
+#define ARC_ALIGN_STOP_MS  200     /* 压线后先停多久 */
+#define ARC_ALIGN_SPEED    18.0f   /* 对准阶段的前进速度 */
+#define ARC_ALIGN_KP       26.0f   /* 对准阶段增益（比正常循迹大） */
+#define ARC_ALIGN_TOL       0.6f   /* 偏差小于它就算对准 */
+#define ARC_ALIGN_HOLD_MS  120     /* 连续对准多久才提速 */
+#define ARC_ALIGN_MAX_MS  1200     /* 对准阶段最长多久，超时强行进入循迹 */
 #define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
@@ -144,6 +155,19 @@ static uint8_t  arc_prev_on = 0;           /* 上一拍的"在线"状态，用�
 static uint32_t arc_in_tick = 0;           /* 本段刚压上线的时刻（用于软启动） */
 static float    arc_entry_yaw = 0.0f;      /* 进入弧道时的航向，用来算出弧后的目标航向 */
 
+/* 弧道子阶段：搜索 → 停车 → 对准 → 循迹 */
+typedef enum
+{
+    ARC_SUB_SEARCH = 0,
+    ARC_SUB_STOP,
+    ARC_SUB_ALIGN,
+    ARC_SUB_FOLLOW
+} ArcSub_t;
+
+static ArcSub_t arc_sub    = ARC_SUB_SEARCH;
+static uint32_t arc_sub_t0 = 0;
+static uint16_t arc_hold_ms = 0;
+
 /* 标定失败是否发声：1=响一次（默认），0=完全不响 */
 #define LINE_FAIL_ALARM   1
 
@@ -230,6 +254,9 @@ static void Seg_Begin(void)
     arc_seen  = 0;
     arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
     arc_in_tick = 0;
+    arc_sub     = ARC_SUB_SEARCH;
+    arc_sub_t0  = 0;
+    arc_hold_ms = 0;
     last_line = 0.0f;
     last_turn = 0.0f;
     last_yerr = 0.0f;
@@ -340,6 +367,102 @@ static void Run_Arc(void)
             printf("[LINE] OUT #%d\r\n", (int)seg_idx);
         }
     }
+
+    /* ============ 弧道四个子阶段：搜索 → 停车 → 对准 → 循迹 ============ */
+
+    /* ---- 阶段 0：搜索（还没压到线）---- */
+    if (arc_sub == ARC_SUB_SEARCH)
+    {
+        if (!on_now)
+        {
+            if (HAL_GetTick() - seg_t0 > ARC_ACQUIRE_MS)
+            {
+                printf("[FAULT] ARC #%d no line within %d ms\r\n",
+                       (int)seg_idx, (int)ARC_ACQUIRE_MS);
+                st = ST_FAULT;
+                return;
+            }
+
+            /* 沿直道航向直行（带 15° 死区），速度降到搜索速度 */
+            {
+                float yerr = seg_yaw - IMU_GetYaw();
+                while (yerr >  180.0f) yerr -= 360.0f;
+                while (yerr < -180.0f) yerr += 360.0f;
+                if (yerr < ARC_SEARCH_DEADBAND && yerr > -ARC_SEARCH_DEADBAND)
+                    yerr = 0.0f;
+
+                float ycorr = KP_YAW * yerr;
+                if (ycorr >  ARC_SEARCH_TURN) ycorr =  ARC_SEARCH_TURN;
+                if (ycorr < -ARC_SEARCH_TURN) ycorr = -ARC_SEARCH_TURN;
+
+                Motor_SetSpeed((int16_t)(ARC_SEARCH_SPEED + ycorr),
+                               (int16_t)(ARC_SEARCH_SPEED - ycorr));
+            }
+            return;
+        }
+
+        /* 压上线了：先停车，让滤波收敛、读稳偏差 */
+        arc_sub    = ARC_SUB_STOP;
+        arc_sub_t0 = HAL_GetTick();
+        arc_seen   = 1;
+        Motor_Stop();
+        printf("[ARC] stop & align, err=%.2f\r\n", (double)Line_GetError());
+        return;
+    }
+
+    /* ---- 阶段 1：停车读稳 ---- */
+    if (arc_sub == ARC_SUB_STOP)
+    {
+        Motor_Stop();
+        if (HAL_GetTick() - arc_sub_t0 >= ARC_ALIGN_STOP_MS)
+        {
+            arc_sub    = ARC_SUB_ALIGN;
+            arc_sub_t0 = HAL_GetTick();
+            arc_hold_ms = 0;
+            last_line  = LINE_TRACK_SIGN * Line_GetError();
+            last_turn  = 0.0f;
+        }
+        return;
+    }
+
+    /* ---- 阶段 2：低速对准（边走边把偏差拉回 0）---- */
+    if (arc_sub == ARC_SUB_ALIGN)
+    {
+        if (!on_now)                       /* 对准途中丢线：退回搜索 */
+        {
+            arc_sub = ARC_SUB_SEARCH;
+            seg_t0  = HAL_GetTick();       /* 重新计时，避免立刻判故障 */
+            return;
+        }
+
+        {
+            float e = LINE_TRACK_SIGN * Line_GetError();
+            float t = ARC_ALIGN_KP * e;
+            t = Clampf(t, -TURN_MAX, TURN_MAX);
+
+            Motor_SetSpeed((int16_t)(ARC_ALIGN_SPEED + t),
+                           (int16_t)(ARC_ALIGN_SPEED - t));
+
+            if (e < ARC_ALIGN_TOL && e > -ARC_ALIGN_TOL)
+                arc_hold_ms += 10;
+            else
+                arc_hold_ms = 0;
+
+            last_line = e;
+            last_turn = t;
+
+            if (arc_hold_ms >= ARC_ALIGN_HOLD_MS ||
+                HAL_GetTick() - arc_sub_t0 > ARC_ALIGN_MAX_MS)
+            {
+                arc_sub     = ARC_SUB_FOLLOW;
+                arc_in_tick = 0;           /* 关掉软启动，直接全增益 */
+                printf("[ARC] aligned, err=%.2f\r\n", (double)e);
+            }
+        }
+        return;
+    }
+
+    /* ---- 阶段 3：正常循迹（下面就是原来的逻辑）---- */
 
     if (!on_now)
     {
