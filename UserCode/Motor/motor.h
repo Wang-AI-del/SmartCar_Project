@@ -23,6 +23,22 @@ void Motor_Stop(void);
 #define MOTOR_STBY_PORT   GPIOC
 #define MOTOR_STBY_PIN    GPIO_PIN_6
 
+/* ================= 左右轮方向极性修正 =================
+ * 现象：发 M30,30（两轮都应为"前进"）时，一个轮正转、一个轮反转。
+ * 原因：两个电机的引出线极性相反（红/白对应关系不同），属正常现象，
+ *       用软件取反即可，不必重焊。
+ *
+ * 用法：观察 M30,30 时哪个轮子朝车尾方向转，就把对应那一路改成 1。
+ *       MOTOR_LEFT_INVERT  /  MOTOR_RIGHT_INVERT
+ *       0 = 不取反（保持原逻辑）
+ *       1 = 取反（该轮方向与指令相反）
+ *
+ * 改完重新编译烧录，再发 M30,30，两轮应同向。
+ * 之后 M-30,-30 应两轮同时反转。
+ * ======================================================= */
+#define MOTOR_LEFT_INVERT     0
+#define MOTOR_RIGHT_INVERT    0
+
 // 左轮方向控制 (AIN)
 #define MOTOR_AIN1_PORT   GPIOA
 #define MOTOR_AIN1_PIN    GPIO_PIN_4

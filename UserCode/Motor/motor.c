@@ -21,7 +21,18 @@ void Motor_Init(void) {
 // 2. 设置左右轮速度 (核心差速与驱动逻辑)
 // 参数范围：-100 到 +100 （负数反转，正数正转）
 void Motor_SetSpeed(int16_t left_speed, int16_t right_speed) {
-    
+
+    /* --- 步骤 0：方向极性修正 ---
+     * 见 motor.h 中的 MOTOR_LEFT_INVERT / MOTOR_RIGHT_INVERT。
+     * 在这里先把符号翻过来，后续方向与死区逻辑完全不用改。
+     * 取反只影响方向；PWM 用的是取反后的绝对值，转速不受影响。 */
+#if MOTOR_LEFT_INVERT
+    left_speed = -left_speed;
+#endif
+#if MOTOR_RIGHT_INVERT
+    right_speed = -right_speed;
+#endif
+
     // --- 步骤 A：限幅保护 ---
     if (left_speed > 100) left_speed = 100;
     if (left_speed < -100) left_speed = -100;
