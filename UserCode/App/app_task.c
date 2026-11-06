@@ -15,10 +15,10 @@
 #define ARC_SPEED         35       /* 弧道基础速度：降到 35，慢速过弯更稳 */
 #define SPEED_MIN         15       /* 单轮最低速度：降到 15，内轮可以更慢，转得更急 */
 
-#define TURN_MAX          45.0f    /* 循迹转向差速上限：45 */
+#define TURN_MAX          32.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           14.0f    /* 循迹 比例：14，转弯更积极 */
+#define KP_LINE           10.0f    /* 循迹 比例 */
 #define KD_LINE            6.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
@@ -28,7 +28,8 @@
 #define ARC_ACQUIRE_MS  1500       /* 弧线入口多久没找到线 = 故障（原 5000 太远，车会冲出去） */
 #define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
 #define ARC_SEARCH_SPEED  30.0f    /* 入弧搜索阶段速度：降速，给探头发现黑线的时间 */
-#define ARC_SEARCH_TURN   12.0f    /* 入弧搜索阶段航向修正上限 */
+#define ARC_SEARCH_TURN    6.0f    /* 搜索阶段转向修正上限 */
+#define ARC_SEARCH_DEADBAND 15.0f  /* 搜索阶段航向死区：偏差小于 15° 不修正 */
 #define ARC_SOFT_MS      250       /* 刚压上线的前 250ms 做转向软启动 */
 #define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
@@ -353,6 +354,13 @@ static void Run_Arc(void)
                 float yerr = seg_yaw - IMU_GetYaw();
                 while (yerr >  180.0f) yerr -= 360.0f;
                 while (yerr < -180.0f) yerr += 360.0f;
+
+                /* 航向死区：直道的纯 P 控制会留下几度稳态误差，
+                 * 如果直接拿它去修正，车在还没看到黑线时就开始慢慢画弧。
+                 * 这里只有偏差超过 ARC_SEARCH_DEADBAND 才管，
+                 * 小偏差一律当 0，保证搜索阶段真的走直线。 */
+                if (yerr < ARC_SEARCH_DEADBAND && yerr > -ARC_SEARCH_DEADBAND)
+                    yerr = 0.0f;
 
                 float ycorr = KP_YAW * yerr;
                 if (ycorr >  ARC_SEARCH_TURN) ycorr =  ARC_SEARCH_TURN;
