@@ -114,7 +114,10 @@ static uint8_t  auto_state = 0;      /* 0=未开始 1=倒计时中 2=已启动 *
 static uint32_t auto_t0    = 0;
 static uint8_t  auto_beep  = 0xFF;
 #endif
-static uint32_t alarm_t    = 0;
+static uint8_t  calib_fail_reported = 0;   /* 标定失败只报警一次 */
+
+/* 标定失败是否发声：1=响一次（默认），0=完全不响 */
+#define LINE_FAIL_ALARM   1
 
 /* =========================================================================
  *  内部工具
@@ -499,16 +502,28 @@ void App_Run(void)
     case ST_IDLE:
         Motor_Stop();
 
-        /* ---- 白底标定失败：报警（只提示，不停机）----
-         * 标定失败时直道仍能走、状态机仍能跳段，便于排查其它环节 */
+        /* ---- 白底标定是否成功 ----
+         * 成功（Line_IsReady()==1）：完全不发声。
+         * 失败（Line_IsReady()==0）：只在第一次发现失败时响一次（300 ms），
+         *   之后不再重复，避免长时间嘀嘀嘀。
+         * 需要彻底静音时把 LINE_FAIL_ALARM 改成 0。 */
+#if LINE_FAIL_ALARM
         if (!Line_IsReady())
         {
-            if (HAL_GetTick() - alarm_t >= 900)
+            if (!calib_fail_reported)          /* 只响一次 */
             {
-                alarm_t = HAL_GetTick();
-                Indicator_Beep(120);
+                calib_fail_reported = 1;
+                Indicator_Beep(300);
+                printf("[ALARM] line calibration failed, run open-loop\r\n");
             }
         }
+        else if (calib_fail_reported)
+        {
+            calib_fail_reported = 0;           /* 恢复正常后复位标志 */
+        }
+#else
+        (void)calib_fail_reported;
+#endif
 
 #if AUTO_START_ENABLE
         /* ---- 自动发车：每秒滴一声倒计时，滴完立刻走 ---- */

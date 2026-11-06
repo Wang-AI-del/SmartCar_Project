@@ -37,7 +37,7 @@ void Motor_Stop(void);
  * 之后 M-30,-30 应两轮同时反转。
  * ======================================================= */
 #define MOTOR_LEFT_INVERT     0
-#define MOTOR_RIGHT_INVERT    0
+#define MOTOR_RIGHT_INVERT    1
 
 // 左轮方向控制 (AIN)
 #define MOTOR_AIN1_PORT   GPIOA

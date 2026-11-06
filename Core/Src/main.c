@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -105,6 +105,11 @@ int main(void)
   MX_TIM3_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
+	/* ---- 蜂鸣器第一时间静音 ----
+	 * 必须放在任何阻塞操作（Line_Init 的 1.5 s）之前，
+	 * 否则标定期间蜂鸣器会一直响，看起来像"初始化触发了报警"。 */
+	Indicator_Init();
+
 	/* ---- 蓝牙 HC-05 默认 9600，而 CubeMX 里 USART1 配的是 115200 ----
 	 * 不改回来，蓝牙收到的全是乱码（就是现在这个现象）。
 	 * 手机 App 里显示的波特率对透传没有意义，真正生效的是这一行。 */
@@ -157,8 +162,6 @@ int main(void)
   App_Init();                /* 内部已调用 Line_Init()，这里不要再调一次 */
 
   printf("[2] line ready = %d  (1=ok 0=fail)\r\n", (int)Line_IsReady());
-
-  Indicator_Init();
 
   printf("[3] IMU_Init ...\r\n");
 #if IMU_ENABLE
