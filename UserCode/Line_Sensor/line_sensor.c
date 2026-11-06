@@ -140,7 +140,14 @@ void Line_Update(void)
     //加权重心：除以强度总和得到0~7的位置，再减中心3.5变成偏差
     //两个(float)强转不能省：uint32_t直接相除是整数除法，小数会被整个砍掉，
     //位置只能得到0、1、2这种整数，分辨率退化成8mm，车会一格一格地抖
-	float raw=(float)sum_pos/(float)sum_dark-LS_MID;
+    float pos = (float)sum_pos / (float)sum_dark;
+
+#if LINE_DIR_INVERT
+    /* 探头阵列装反 180°：把序号镜像回来，再算偏差 */
+    float raw = LS_MID - pos;
+#else
+    float raw = pos - LS_MID;
+#endif
 
     //一阶低通滤波：新值占30%，上一拍占70%，专门压单帧抖动
 	if(!s_on_line)s_error=raw;
