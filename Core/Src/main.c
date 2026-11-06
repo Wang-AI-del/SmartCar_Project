@@ -219,26 +219,7 @@ int main(void)
     }
     Indicator_Task();              // 声光可以每圈都跑，非阻塞的
 
-#if LINE_TEST_MODE
-    /* ---- 循迹专项：打印 8 路原始 ADC（不依赖白底标定）----
-     * 判读方法：
-     *   白纸上       → 8 个都 ≈3000
-     *   压黑线那一路 → 升到 ≈3900
-     *   全部 4095    → 模块接了 5V（输出 4.7V 超过 3.3V 参考）或 输入悬空
-     *   全部 0       → DMA/ADC 没启动 */
-    static uint32_t lt = 0;
-    if (HAL_GetTick() - lt >= 400)
-    {
-        lt = HAL_GetTick();
-        printf("R:%4u %4u %4u %4u %4u %4u %4u %4u | on=%d err=%4d rdy=%d\r\n",
-               adc_dma_buf[0], adc_dma_buf[1], adc_dma_buf[2], adc_dma_buf[3],
-               adc_dma_buf[4], adc_dma_buf[5], adc_dma_buf[6], adc_dma_buf[7],
-               (int)Line_IsOnLine(),
-               (int)(Line_GetError() * 100.0f),
-               (int)Line_IsReady());
-    }
-#else
-    /* ---- 运行状态：每 1 秒一行 ---- */
+    /* ---- 运行状态：每 2 秒一行 ---- */
     static uint32_t st_t = 0;
     if (HAL_GetTick() - st_t >= 2000)
     {
@@ -250,7 +231,6 @@ int main(void)
                (int)(Line_GetError() * 100.0f),
                App_GetStateText());
     }
-#endif
   }
   /* USER CODE END 3 */
 }

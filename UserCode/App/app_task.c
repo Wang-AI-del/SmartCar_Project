@@ -11,14 +11,14 @@
  *  可调参数区（全部需要实测确定，先给经验初值）
  * ========================================================================= */
 
-#define BASE_SPEED        70       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
+#define BASE_SPEED        80       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
 #define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
 
 #define TURN_MAX          30.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           20.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
-#define KD_LINE            5.0f    /* 循迹 微分 */
+#define KP_LINE           15.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
+#define KD_LINE            4.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */
@@ -26,6 +26,8 @@
 #define ARC_LOST_TICKS     5       /* 连续几拍检测不到线 = 弧线结束（30->50ms，防单次颠簸误判） */
 #define ARC_ACQUIRE_MS  1500       /* 弧线入口多久没找到线 = 故障（原 5000 太远，车会冲出去） */
 #define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
+#define ARC_SEARCH_SPEED  30.0f    /* 入弧搜索阶段速度：降速，给探头发现黑线的时间 */
+#define ARC_SEARCH_TURN   12.0f    /* 入弧搜索阶段航向修正上限 */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
 
@@ -57,9 +59,9 @@ typedef struct
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 10000 },                /* A→B 约 140cm；宁可短，弧道会直行补上 */
+    { SEG_STRAIGHT, 7500 },                /* A→B 约 140cm；宁可短，弧道会直行补上 */
     { SEG_ARC,      ARC_LOST_TICKS },      /* B→C  右弧 */
-    { SEG_STRAIGHT, 10000 },                /* C→D */
+    { SEG_STRAIGHT, 7500 },                /* C→D */
     { SEG_ARC,      ARC_LOST_TICKS }       /* D→A  左弧 → 结束停车 */
 };
 
@@ -116,6 +118,7 @@ static uint32_t auto_t0    = 0;
 static uint8_t  auto_beep  = 0xFF;
 #endif
 static uint8_t  calib_fail_reported = 0;   /* 标定失败只报警一次 */
+static uint8_t  arc_prev_on = 0;           /* 上一拍的"在线"状态，用于进出线边沿检测 */
 
 /* 标定失败是否发声：1=响一次（默认），0=完全不响 */
 #define LINE_FAIL_ALARM   1
@@ -201,6 +204,7 @@ static void Seg_Begin(void)
     seg_t0    = HAL_GetTick();
     lost_cnt  = 0;
     arc_seen  = 0;
+    arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
     last_line = 0.0f;
     last_turn = 0.0f;
     last_yerr = 0.0f;
@@ -265,8 +269,30 @@ static void Run_Straight(void)
 static void Run_Arc(void)
 {
     const Segment_t *s = &route[seg_idx];
+    uint8_t on_now = Line_On();
 
-    if (!Line_On())
+    /* ---- 进出黑线的提示音（边沿触发：只在状态变化的那一拍响）----
+     * 进线：120ms（嘀）
+     * 出线：60ms（更短一声，表示丢线）
+     * 期间同时打一行串口，方便对照录音和日志。 */
+    if (on_now != arc_prev_on)
+    {
+        arc_prev_on = on_now;
+
+        if (on_now)
+        {
+            Indicator_Beep(120);
+            printf("[LINE] IN  #%d err=%.2f\r\n",
+                   (int)seg_idx, (double)Line_GetError());
+        }
+        else
+        {
+            Indicator_Beep(60);
+            printf("[LINE] OUT #%d\r\n", (int)seg_idx);
+        }
+    }
+
+    if (!on_now)
     {
         if (!arc_seen)
         {
@@ -279,7 +305,20 @@ static void Run_Arc(void)
                 st = ST_FAULT;
                 return;
             }
-            Motor_SetSpeed(BASE_SPEED, BASE_SPEED);
+            /* 搜索阶段：沿直道锁定的航向继续走，并降到 ARC_SEARCH_SPEED，
+             * 既不漂方向，也给探头留出看到黑线的时间 */
+            {
+                float yerr = seg_yaw - IMU_GetYaw();
+                while (yerr >  180.0f) yerr -= 360.0f;
+                while (yerr < -180.0f) yerr += 360.0f;
+
+                float ycorr = KP_YAW * yerr;
+                if (ycorr >  ARC_SEARCH_TURN) ycorr =  ARC_SEARCH_TURN;
+                if (ycorr < -ARC_SEARCH_TURN) ycorr = -ARC_SEARCH_TURN;
+
+                Motor_SetSpeed((int16_t)(ARC_SEARCH_SPEED + ycorr),
+                               (int16_t)(ARC_SEARCH_SPEED - ycorr));
+            }
             return;
         }
 
@@ -498,6 +537,7 @@ void App_Init(void)
     seg_idx   = 0;
     lost_cnt  = 0;
     arc_seen  = 0;
+    arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
     last_line = 0.0f;
     last_turn = 0.0f;
     last_yerr = 0.0f;
