@@ -12,15 +12,13 @@
 #define BEEP_PIN        GPIO_PIN_0
 
 /* ================= 蜂鸣器极性 / 使能 选择 =================
- * BEEP_MODE = 0：完全禁用，PE0 不被驱动（硬件异常或比赛静音时用）
- * BEEP_MODE = 1：高电平有效（三极管 NPN，基极经 R5 接 PE0，原设计假设）
- * BEEP_MODE = 2：低电平有效（蜂鸣器经 PNP / 或直接灌电流到 PE0 的接法）
- *
- * 判据：上电后蜂鸣器长响不停，说明"写低"反而把它打开了，
- *       这种情况下应选 2（或 0 先静音）。
- *       BEEP_MODE = 2 时本代码把 PE0 驱动为高电平即静音。
+ * BEEP_MODE = 0：PE0 强制输出低（等于原始代码的上电状态）
+ * BEEP_MODE = 1：高电平有效（NPN，基极经 R5 接 PE0）
+ * BEEP_MODE = 2：低电平有效（写高即静音）
+ * BEEP_MODE = 3：把 PE0 改成"高阻输入 + 下拉"，彻底不驱动三极管
+ *                —— 不需要焊接的最后一招，用于"引脚漏电/默认电平"类问题
  * ========================================================= */
-#define BEEP_MODE       2
+#define BEEP_MODE       3
 
 #if   BEEP_MODE == 1
 #define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
@@ -28,9 +26,12 @@
 #elif BEEP_MODE == 2
 #define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
 #define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
-#else
+#elif BEEP_MODE == 3
 #define BEEP_ON()       do { } while (0)
 #define BEEP_OFF()      do { } while (0)
+#else
+#define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
 #endif
 
 // ================= 内部变量 =================
@@ -40,7 +41,23 @@ static uint32_t beep_end_tick = 0; // 记录蜂鸣器应该关闭的时间点
 
 void Indicator_Init(void) {
     LED_OFF();
+
+#if BEEP_MODE == 3
+    /* 把 PE0 从"推挽输出"改成"高阻输入 + 下拉"：
+     * 引脚不再对外输出任何电平，三极管基极被内部下拉电阻钳到地，
+     * 只要 Q1 本身是好的，蜂鸣器就一定截止。
+     * 不需要焊接，是最温和的一招。 */
+    {
+        GPIO_InitTypeDef g = {0};
+        g.Pin  = BEEP_PIN;
+        g.Mode = GPIO_MODE_INPUT;
+        g.Pull = GPIO_PULLDOWN;
+        HAL_GPIO_Init(BEEP_PORT, &g);
+    }
+#else
     BEEP_OFF();
+#endif
+
     beep_end_tick = 0;
 }
 
