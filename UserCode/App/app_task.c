@@ -66,12 +66,23 @@ static const Segment_t ROUTE_L[] =
 };
 
 /* X 路线：A→C→B→D→A */
+/* X 路线（8 字）：A→C→B→D→A
+ * 两条对角线在场地中间交叉，两次经过有黑线的圆弧，轨迹成“8”字。
+ *
+ * 斜线长度按考核地图算：
+ *   长直边 = 220 − 2×40（两端各扣掉半径 40 的圆弧）= 140 cm
+ *   两竖向间距 = 80 cm
+ *   对角线 = √(140² + 80²) ≈ 161 cm
+ *
+ * 时间按 L 路线实测比例折算（同一台车、同一速度）：
+ *   140 cm ↔ 7500 ms   →   161 cm ↔ 7500 × 161 ÷ 140 ≈ 8600 ms
+ * 弧道段不看时间，由“连续 ARC_LOST_TICKS 拍丢线”结束。 */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 2600 },                /* A→C 斜线，约 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS },      /* C→B  右弧（反向走） */
-    { SEG_STRAIGHT, 2600 },                /* B→D 斜线 */
-    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A */
+    { SEG_STRAIGHT, 8600 },                /* A→C 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS },      /* C→B 右弧（反向走） */
+    { SEG_STRAIGHT, 8600 },                /* B→D 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A 左弧 → 结束停车 */
 };
 
 #define SEGS_PER_LEG   4
