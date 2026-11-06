@@ -15,10 +15,10 @@
 #define ARC_SPEED         35       /* 弧道基础速度：降到 35，慢速过弯更稳 */
 #define SPEED_MIN         15       /* 单轮最低速度：降到 15，内轮可以更慢，转得更急 */
 
-#define TURN_MAX          45.0f    /* 循迹转向差速上限：36（原 45 略减），配合 KP 降低 */
+#define TURN_MAX          45.0f    /* 循迹转向差速上限：45 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           14.0f    /* 循迹 比例：降到 10，转向更柔和 */
+#define KP_LINE           14.0f    /* 循迹 比例：14，转弯更积极 */
 #define KD_LINE            6.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
