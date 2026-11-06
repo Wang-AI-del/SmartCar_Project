@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<style>body{margin:0;background:#fff;font-family:"Microsoft YaHei","微软雅黑",sans-serif}svg{display:block}</style></head><body>
+<svg width="1060" height="720" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 z" fill="#1f4e79"/>
+  </marker>
+ </defs>
+ <text x="530" y="34" style="font-size:22px;fill:#0b2b4a;text-anchor:middle;font-weight:700">图 2-2  电源分配框图</text>
+
+ <!-- 电池 -->
+ <rect x="60" y="300" width="170" height="70" rx="8" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="145" y="330" style="font-size:17px;fill:#12324f;text-anchor:middle;font-weight:600">电池</text>
+ <text x="145" y="352" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">11.1~12.6 V</text>
+
+ <!-- 分电板 -->
+ <rect x="290" y="270" width="230" height="130" rx="8" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="405" y="300" style="font-size:17px;fill:#12324f;text-anchor:middle;font-weight:600">分电板</text>
+ <text x="405" y="326" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">2 A 自恢复保险丝 F1</text>
+ <text x="405" y="348" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">防反接二极管 D1（SS34）</text>
+ <text x="405" y="370" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">220 µF 储能 + 100 nF 去耦</text>
+
+ <!-- 降压 -->
+ <rect x="600" y="150" width="200" height="80" rx="8" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="700" y="180" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:600">降压模块</text>
+ <text x="700" y="204" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">12 V → 5 V</text>
+
+ <!-- 主控板 -->
+ <rect x="600" y="290" width="200" height="90" rx="8" fill="#eef3f8" stroke="#1f4e79" stroke-width="2"/>
+ <text x="700" y="320" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:600">主控板</text>
+ <text x="700" y="344" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">核心板 LDO</text>
+ <text x="700" y="364" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">5 V → 3.3 V</text>
+
+ <!-- 拓展板 -->
+ <rect x="600" y="450" width="200" height="80" rx="8" fill="#eef3f8" stroke="#1f4e79" stroke-width="2"/>
+ <text x="700" y="480" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:600">拓展板</text>
+ <text x="700" y="504" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">TB6612（VM=12 V）</text>
+
+ <!-- 3V3 负载 -->
+ <rect x="880" y="280" width="160" height="120" rx="8" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="2"/>
+ <text x="960" y="308" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">3.3 V 负载</text>
+ <text x="960" y="332" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">8 路循迹 VCC/IR</text>
+ <text x="960" y="354" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">MPU6050</text>
+ <text x="960" y="376" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">TB6612 VCC</text>
+
+ <!-- 电机 -->
+ <rect x="880" y="450" width="160" height="80" rx="8" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="960" y="480" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">左 / 右电机</text>
+ <text x="960" y="504" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">经 TB6612 输出</text>
+
+ <!-- 箭头 -->
+ <line x1="230" y1="335" x2="288" y2="335" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="259" y="322" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">12V</text>
+
+ <line x1="520" y1="300" x2="598" y2="196" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="545" y="236" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">12V</text>
+
+ <line x1="520" y1="360" x2="598" y2="470" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="536" y="432" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">12V</text>
+
+ <line x1="700" y1="230" x2="700" y2="288" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="738" y="265" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">5 V</text>
+
+ <line x1="800" y1="380" x2="878" y2="340" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="836" y="352" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">3V3</text>
+
+ <line x1="800" y1="490" x2="878" y2="490" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <text x="839" y="477" style="font-size:12.5px;fill:#8a1c1c;text-anchor:middle">12V</text>
+
+ <!-- 关键说明 -->
+ <rect x="60" y="560" width="980" height="110" rx="8" fill="#f7f9fb" stroke="#9db4cc" stroke-width="1.4"/>
+ <text x="80" y="588" style="font-size:14px;fill:#12324f;font-weight:600">设计要点</text>
+ <text x="80" y="612" style="font-size:13px;fill:#3a4a5a">① 12 V 只出现在分电板与拓展板之间，主控板上不存在 12 V 网络，电机大电流不经过信号板。</text>
+ <text x="80" y="634" style="font-size:13px;fill:#3a4a5a">② 5 V 只给核心板 LDO 供电；3.3 V 由核心板 LDO 产生，经排线送往拓展板与各传感器。</text>
+ <text x="80" y="656" style="font-size:13px;fill:#3a4a5a">③ 传感器必须使用 3.3 V：ADC 引脚为 TTa（非 5 V 耐受），5 V 供电会使读数饱和并可能损伤引脚。</text>
+</svg>
+</body></html>

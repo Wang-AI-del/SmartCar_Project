@@ -10,8 +10,19 @@
 // 假设蜂鸣器接在 PE0，高电平触发（有源蜂鸣器）
 #define BEEP_PORT       GPIOE
 #define BEEP_PIN        GPIO_PIN_0
+
+/* BEEP_ENABLE = 0：完全禁用蜂鸣器（硬件异常或比赛静音时用）
+ *                 此时 BEEP_ON / BEEP_OFF 都编译成空操作，PE0 不再被驱动
+ * BEEP_ENABLE = 1：正常使用蜂鸣器 */
+#define BEEP_ENABLE     0
+
+#if BEEP_ENABLE
 #define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
 #define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#else
+#define BEEP_ON()       do { } while (0)
+#define BEEP_OFF()      do { } while (0)
+#endif
 
 // ================= 内部变量 =================
 static uint32_t beep_end_tick = 0; // 记录蜂鸣器应该关闭的时间点

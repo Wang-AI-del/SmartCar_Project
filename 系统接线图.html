@@ -1,0 +1,238 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<title>系统接线图</title>
+<style>
+  @page{size:A4;margin:14mm 12mm 14mm 12mm}
+  body{font-family:"Microsoft YaHei","微软雅黑",sans-serif;margin:0;color:#1a1a1a;font-size:10.5pt;
+       -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h1{font-size:19pt;color:#0b2b4a;margin:0 0 2px 0}
+  .sub{font-size:10pt;color:#4a5a6a;margin-bottom:8px}
+  h2{font-size:12.5pt;color:#0b2b4a;border-bottom:2px solid #0b2b4a;padding-bottom:3px;margin:14px 0 6px}
+  table{width:100%;border-collapse:collapse;font-size:9pt;margin:6px 0}
+  th{background:#0b2b4a;color:#fff;padding:5px 6px;text-align:left}
+  td{border:1px solid #c9d3dd;padding:4px 6px;vertical-align:top}
+  tr:nth-child(even) td{background:#f7f9fb}
+  .page2{page-break-before:always}
+  .note{background:#fdf6e3;border:1px solid #e6d5a8;padding:7px 10px;font-size:9pt;margin:8px 0}
+  .warn{background:#fdf0ef;border:1px solid #e8c2be;border-left:4px solid #b3413a;padding:7px 10px;font-size:9pt;margin:8px 0}
+  .chk{list-style:none;padding-left:0;font-size:9.5pt}
+  .chk li{margin:4px 0;padding-left:22px;position:relative}
+  .chk li:before{content:"☐";position:absolute;left:2px;color:#0b2b4a}
+  .foot{margin-top:14px;border-top:1px solid #c9d3dd;padding-top:5px;font-size:8pt;color:#7a8a9a;text-align:center}
+</style></head><body>
+
+<h1>智能小车 · 系统接线图</h1>
+<div class="sub">主控板（PCB-A）· 分电板（PCB-C）· 拓展板（PCB-B）　|　STM32F103VET6　|　2026 年 11 月</div>
+
+<svg width="100%" viewBox="0 0 1240 800" style="height:auto;display:block" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <marker id="ar" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+    <path d="M0,0 L9,3.5 L0,7 z" fill="#1f4e79"/>
+  </marker>
+ </defs>
+
+ <!-- 电池 -->
+ <rect x="40" y="690" width="150" height="60" rx="6" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="115" y="716" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">电池</text>
+ <text x="115" y="736" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">11.1~12.6 V</text>
+
+ <!-- 分电板 -->
+ <rect x="40" y="520" width="170" height="110" rx="6" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="125" y="546" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">分电板 PCB-C</text>
+ <text x="55" y="570" style="font-size:12px;fill:#3a4a5a">CN1 12V 输入</text>
+ <text x="55" y="590" style="font-size:12px;fill:#3a4a5a">F1 保险丝 / D1 防反接</text>
+ <text x="55" y="610" style="font-size:12px;fill:#3a4a5a">CN2·CN3 12V 输出</text>
+ <text x="55" y="626" style="font-size:12px;fill:#3a4a5a">CN4 5V 输入 · CN5 5V 输出</text>
+
+ <!-- 降压 -->
+ <rect x="40" y="360" width="170" height="80" rx="6" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="125" y="386" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">降压模块</text>
+ <text x="55" y="408" style="font-size:12px;fill:#3a4a5a">VCC_12V → DC+5V</text>
+ <text x="55" y="428" style="font-size:12px;fill:#3a4a5a">EN 使能 · COMP 补偿</text>
+
+ <!-- 主控板 -->
+ <rect x="400" y="330" width="310" height="200" rx="6" fill="#eef3f8" stroke="#1f4e79" stroke-width="2.4"/>
+ <text x="555" y="358" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:700">主控板 PCB-A</text>
+ <text x="416" y="382" style="font-size:12px;fill:#3a4a5a">U1/U2 2×22 排母 ← 核心板</text>
+ <text x="416" y="402" style="font-size:12px;fill:#3a4a5a">CN1 5V 输入（XH2P）</text>
+ <text x="416" y="422" style="font-size:12px;fill:#3a4a5a">J2 1×11P ← 8 路循迹</text>
+ <text x="416" y="442" style="font-size:12px;fill:#3a4a5a">U5 / U6 1×4P ← I2C</text>
+ <text x="416" y="462" style="font-size:12px;fill:#3a4a5a">J1 2×10P ↔ 拓展板</text>
+ <text x="416" y="482" style="font-size:12px;fill:#3a4a5a">SW1 按键 · LED1 · BUZZER1</text>
+ <text x="416" y="502" style="font-size:12px;fill:#3a4a5a">U3 CH340C + USB1 Type-C</text>
+ <text x="416" y="522" style="font-size:12px;fill:#8a1c1c">（本机未装 Type-C，串口改走蓝牙）</text>
+
+ <!-- 拓展板 -->
+ <rect x="790" y="170" width="215" height="130" rx="6" fill="#eef3f8" stroke="#1f4e79" stroke-width="2.4"/>
+ <text x="897" y="196" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:700">拓展板 PCB-B</text>
+ <text x="804" y="220" style="font-size:12px;fill:#3a4a5a">J1 2×10P ← 排线</text>
+ <text x="804" y="240" style="font-size:12px;fill:#3a4a5a">J2 XH2P ← 12V</text>
+ <text x="804" y="260" style="font-size:12px;fill:#3a4a5a">U1 2×8P ← TB6612</text>
+ <text x="804" y="280" style="font-size:12px;fill:#3a4a5a">J3 / J4 KF301 ← 电机</text>
+
+ <!-- 电机 -->
+ <rect x="1050" y="175" width="155" height="120" rx="6" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="1127" y="205" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">左 / 右电机</text>
+ <text x="1127" y="228" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">红 = M+</text>
+ <text x="1127" y="248" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">白 = M−</text>
+ <text x="1127" y="272" style="font-size:11.5px;fill:#8a1c1c;text-anchor:middle">黑/蓝/黄/绿 不接</text>
+
+ <!-- 循迹 -->
+ <rect x="790" y="420" width="215" height="70" rx="6" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="2"/>
+ <text x="897" y="446" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">8 路红外循迹</text>
+ <text x="897" y="468" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">VCC/IR = 3.3 V · 11 芯</text>
+
+ <!-- IMU -->
+ <rect x="790" y="520" width="215" height="62" rx="6" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="2"/>
+ <text x="897" y="544" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">MPU6050</text>
+ <text x="897" y="564" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">SCL=PB6 · SDA=PB7 · AD0=GND</text>
+
+ <!-- 蓝牙 -->
+ <rect x="790" y="610" width="215" height="62" rx="6" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="2"/>
+ <text x="897" y="634" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">蓝牙 HC-05</text>
+ <text x="897" y="654" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">9600 · 飞线至 PA9/PA10/5V/GND</text>
+
+ <rect x="1050" y="610" width="155" height="62" rx="6" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="2"/>
+ <text x="1127" y="636" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">手机端</text>
+ <text x="1127" y="656" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">串口助手</text>
+
+ <!-- 连线 -->
+ <!-- ① 电池 -> 分电板 -->
+ <line x1="115" y1="690" x2="115" y2="632" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <circle cx="115" cy="661" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="115" y="666" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">1</text>
+
+ <!-- ③ 分电板 -> 降压 -->
+ <line x1="115" y1="520" x2="115" y2="442" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <circle cx="115" cy="483" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="115" y="488" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">3</text>
+ <text x="150" y="470" style="font-size:11.5px;fill:#8a1c1c">12V</text>
+
+ <!-- ④ 降压 -> 分电板(5V) -->
+ <path d="M210 400 L300 400 L300 470 L300 560 L212 560" stroke="#1f4e79" stroke-width="2.4" fill="none" marker-end="url(#ar)"/>
+ <circle cx="300" cy="500" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="300" y="505" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">4</text>
+ <text x="318" y="450" style="font-size:11.5px;fill:#8a1c1c">5V</text>
+
+ <!-- ⑤ 分电板 -> 主控板 -->
+ <path d="M125 520 L125 300 L360 300 L360 345 L396 345" stroke="#1f4e79" stroke-width="2.4" fill="none" marker-end="url(#ar)"/>
+ <circle cx="270" cy="300" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="270" y="305" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">5</text>
+ <text x="270" y="286" style="font-size:11.5px;fill:#8a1c1c">5V → CN1</text>
+
+ <!-- ② 分电板 -> 拓展板 J2 -->
+ <path d="M210 540 L330 540 L330 210 L786 210" stroke="#1f4e79" stroke-width="2.4" fill="none" marker-end="url(#ar)"/>
+ <circle cx="330" cy="380" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="330" y="385" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">2</text>
+ <text x="352" y="330" style="font-size:11.5px;fill:#8a1c1c">12V → J2</text>
+
+ <!-- ⑥ 主控 J1 -> 拓展 J1 -->
+ <path d="M710 470 L752 470 L752 240 L786 240" stroke="#1f4e79" stroke-width="2.4" fill="none" marker-end="url(#ar)"/>
+ <circle cx="752" cy="350" r="10" fill="#fff" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="752" y="355" style="font-size:11px;fill:#1f4e79;text-anchor:middle;font-weight:700">6</text>
+ <text x="724" y="320" style="font-size:11.5px;fill:#8a1c1c">20P 排线</text>
+
+ <!-- ⑦ 循迹 -> 主控 J2 -->
+ <path d="M790 455 L740 455 L740 420 L712 420" stroke="#2f7d4f" stroke-width="2.2" fill="none" marker-end="url(#ar)"/>
+ <circle cx="762" cy="437" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.5"/>
+ <text x="762" y="441" style="font-size:10.5px;fill:#2f7d4f;text-anchor:middle;font-weight:700">7</text>
+
+ <!-- ⑧ IMU -> 主控 U5/U6 -->
+ <path d="M790 551 L740 551 L740 500 L712 500" stroke="#2f7d4f" stroke-width="2.2" fill="none" marker-end="url(#ar)"/>
+ <circle cx="762" cy="525" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.5"/>
+ <text x="762" y="529" style="font-size:10.5px;fill:#2f7d4f;text-anchor:middle;font-weight:700">8</text>
+
+ <!-- ⑨ 蓝牙 -> 核心板 -->
+ <path d="M790 640 L740 640 L740 510 L712 510" stroke="#2f7d4f" stroke-width="2.2" fill="none" marker-end="url(#ar)"/>
+ <circle cx="726" cy="600" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.5"/>
+ <text x="726" y="604" style="font-size:10.5px;fill:#2f7d4f;text-anchor:middle;font-weight:700">9</text>
+
+ <!-- ⑩ 拓展 -> 电机 -->
+ <line x1="1005" y1="235" x2="1047" y2="235" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ar)"/>
+ <circle cx="1026" cy="235" r="9" fill="#fff" stroke="#1f4e79" stroke-width="1.5"/>
+ <text x="1026" y="239" style="font-size:10.5px;fill:#1f4e79;text-anchor:middle;font-weight:700">10</text>
+
+ <!-- 蓝牙 -> 手机 -->
+ <line x1="1005" y1="641" x2="1047" y2="641" stroke="#2f7d4f" stroke-width="2.2" stroke-dasharray="6 4"/>
+ <text x="1026" y="628" style="font-size:10px;fill:#2f7d4f;text-anchor:middle">无线</text>
+
+ <!-- 图例 -->
+ <text x="40" y="790" style="font-size:11px;fill:#4a5a6a">实线 = 有线连接（编号见右页接线表）　　虚线 = 无线链路　　蓝框 = 电路板　　绿框 = 传感器 / 通信　　橙框 = 电源 / 执行</text>
+</svg>
+
+<div class="page2"></div>
+
+<h2>一、接线总表（10 条线缆）</h2>
+<table>
+<tr><th style="width:6%">编号</th><th style="width:20%">从</th><th style="width:20%">到</th><th style="width:14%">线缆</th><th>信号 / 说明</th></tr>
+<tr><td>①</td><td>电池</td><td>分电板 CN1</td><td>XH2.54 2P</td><td>12 V 输入，经 F1 保险丝与 D1 防反接</td></tr>
+<tr><td>②</td><td>分电板 CN2 / CN3</td><td>拓展板 J2</td><td>XH2.54 2P</td><td>12 V → TB6612 的 VM（电机功率）</td></tr>
+<tr><td>③</td><td>分电板 CN3</td><td>降压模块 VCC_12V</td><td>XH2.54 2P</td><td>12 V 输入降压模块</td></tr>
+<tr><td>④</td><td>降压模块 DC+5V</td><td>分电板 CN4</td><td>XH2.54 2P</td><td>5 V 回板</td></tr>
+<tr><td>⑤</td><td>分电板 CN5</td><td>主控板 CN1</td><td>XH2.54 2P</td><td>5 V → 核心板 LDO（再产出 3.3 V）</td></tr>
+<tr><td>⑥</td><td>主控板 J1</td><td>拓展板 J1</td><td>2×10P 排线</td><td>PWM / 方向 / STBY / 3.3 V / GND</td></tr>
+<tr><td>⑦</td><td>8 路循迹</td><td>主控板 J2</td><td>11P 排线</td><td>D1~D8 → PC0~PC5 / PA2 / PA3；VCC 与 IR 均接 3.3 V</td></tr>
+<tr><td>⑧</td><td>MPU6050</td><td>主控板 U5（1×4P）</td><td>4P 杜邦线</td><td>1=3V3 · 2=GND · 3=PB6(SCL) · 4=PB7(SDA) · AD0 接 GND</td></tr>
+<tr><td>⑨</td><td>蓝牙 HC-05</td><td>核心板排针<br><span style="font-size:8pt;color:#8a1c1c">（飞线焊接）</span></td><td>4 根杜邦线</td><td>VCC→5V 排针 · GND→GND 排针 · TXD→PA10 · RXD→PA9（AT / STATE 不接）</td></tr>
+<tr><td>⑩</td><td>拓展板 J3 / J4</td><td>左右电机</td><td>KF301 端子</td><td>红 = M+，白 = M−；黑/蓝/黄/绿（编码器）不接</td></tr>
+</table>
+
+<h2>二、各接口引脚顺序（照此插接）</h2>
+<table>
+<tr><th style="width:26%">接口</th><th>脚序（1 脚有方焊盘/丝印三角标记）</th></tr>
+<tr><td>主控板 <b>J2</b>（8 路循迹，1×11P）</td><td>1=GND　2=IR（经 R6 10k 上拉至 3V3）　3~10=AO1~AO8（PC0 / PC1 / PC2 / PC3 / PC4 / PC5 / PA2 / PA3）　11=3V3</td></tr>
+<tr><td>主控板 <b>U5</b>（I2C，1×4P）</td><td>1=3V3　2=GND　3=PB6（I2C1_SCL）　4=PB7（I2C1_SDA）</td></tr>
+<tr><td>主控板 <b>U6</b>（SWD 调试口，1×4P）</td><td>1=3V3　2=PA13（SWDIO）　3=PA14（SWCLK）　4=GND　<strong>不接传感器</strong></td></tr>
+<tr><td>主控板 <b>J1</b>（2×10P 简牛）</td><td>1=GND　2=3V3　奇数脚为信号　4~20 的偶数脚为 GND</td></tr>
+<tr><td>主控板 <b>CN1</b>（XH2.54-2P）</td><td>1=+5V　2=GND</td></tr>
+<tr><td>分电板 <b>CN1 / CN2 / CN3</b></td><td>1=+12V　2=GND（CN1 电池输入；CN2 去拓展板；CN3 去降压模块）</td></tr>
+<tr><td>分电板 <b>CN4 / CN5</b></td><td>1=+5V　2=GND（CN4 来自降压模块；CN5 去主控板）</td></tr>
+<tr><td>拓展板 <b>J1</b>（2×10P）</td><td>与主控板 J1 完全一致，20P 排线一一对应</td></tr>
+<tr><td>拓展板 <b>J2</b>（XH2.54-2P）</td><td>1=+12V　2=GND</td></tr>
+<tr><td>拓展板 <b>U1</b>（2×8P，接 TB6612）</td><td>1=VM（12V）　3=VCC（3V3）　2/5/15=GND　7/9=AO1/AO2→J3　13/11=BO1/BO2→J4　6/8/10=PWMA/AIN1/AIN2　12=STBY（R1 10k 下拉，默认关断）　14/16/18=BIN1/BIN2/PWMB</td></tr>
+<tr><td>拓展板 <b>J5</b>（1×6P 预留）</td><td>1=3V3　2=PC7　3=<strong>12V</strong>　4=GND　5=PC8　6=GND</td></tr>
+</table>
+<div class="warn"><strong>J5 的第 3 脚是 12 V</strong>——它是预留扩展口，本轮未使用。若日后插接模块，务必先确认该脚，避免把 12 V 送进 3.3 V 器件。</div>
+
+<h2>三、电源分配关系</h2>
+<table>
+<tr><th style="width:18%">电源</th><th style="width:26%">来源</th><th>供给</th></tr>
+<tr><td>12 V</td><td>电池 → 分电板</td><td>TB6612 的 VM（只此一处）、降压模块输入</td></tr>
+<tr><td>5 V</td><td>降压模块 → 分电板</td><td>主控板 CN1（核心板 LDO 输入）、蓝牙模块</td></tr>
+<tr><td>3.3 V</td><td>核心板 LDO</td><td>8 路循迹 VCC 与 IR、MPU6050、TB6612 逻辑 VCC</td></tr>
+</table>
+
+<div class="warn"><strong>三条必须遵守：</strong><br>
+① 12 V 绝不允许进入主控板（主控板网络上不存在 12 V）。<br>
+② 8 路循迹必须 3.3 V 供电——ADC 引脚为 TTa（非 5 V 耐受），5 V 供电会使读数饱和在 4095 并可能损伤引脚。<br>
+③ 所有 GND 必须共地：电池负极、分电板、主控板、拓展板、各模块。</div>
+
+<h2>四、上电前的检查表</h2>
+<ul class="chk">
+<li>断电，量分电板 CN1 / CN2 / CN3 的正极互通（12 V 网络），CN4 / CN5 互通（5 V 网络），两组之间不通</li>
+<li>断电，量主控板 J1 的 3.3 V 脚与拓展板 J1 的 3.3 V 脚连通，且不与相邻脚相连（排除排线错位）</li>
+<li>每个 XH2.54 插头的红线为 +、黑线为 −，已逐根量过</li>
+<li>12 V 接在拓展板 J2，5 V 接在主控板 CN1，两者未接反</li>
+<li>循迹模块 VCC 与 IR 均接 3.3 V（非 5 V）</li>
+<li>MPU6050 的 AD0 接地，SCL/SDA 未接反</li>
+<li>蓝牙四根飞线（5V / GND / PA9 / PA10）已焊牢并做过通断</li><li>电机线只接红白两芯，编码器四芯已剪断或包好</li>
+<li>KF301 端子已拧紧，线无虚接</li>
+</ul>
+
+<h2>五、上电后的验证顺序</h2>
+<table>
+<tr><th style="width:10%">步骤</th><th style="width:34%">操作</th><th>通过标准</th></tr>
+<tr><td>1</td><td>只接 12 V，不插核心板</td><td>分电板 5 V 输出端为 5.0 V ± 0.2 V</td></tr>
+<tr><td>2</td><td>插核心板，上电</td><td>核心板 3V3 排针为 3.3 V；稳压器温热不烫手</td></tr>
+<tr><td>3</td><td>接循迹模块，车放赛道白底上复位</td><td>串口打印 8 个白底值（赛道约 3500）且 line ready = 1</td></tr>
+<tr><td>4</td><td>接 MPU6050</td><td>串口打印身份码（本机为 0x74，兼容芯片）</td></tr>
+<tr><td>5</td><td>接蓝牙，手机配对</td><td>收到 BOOT 输出；发 ? 有回复</td></tr>
+<tr><td>6</td><td>接电机（架空），发 M30,30</td><td>两轮同向转动；发 T 立即停止</td></tr>
+</table>
+
+<div class="note">说明：本表与原理图、固件引脚定义三者一致。循迹接口为 11 芯（D1~D8 + VCC + GND + IR），
+其中 IR 为使能脚，必须接 3.3 V 才能点亮发射管；若遗漏，表现为 8 路读数全部接近满量程。</div>
+
+<div class="foot">智能小车项目 · 系统接线图 · 2026 年 11 月</div>
+
+</body></html>

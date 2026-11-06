@@ -1,0 +1,70 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<style>body{margin:0;background:#fff;font-family:"Microsoft YaHei","微软雅黑",sans-serif}svg{display:block}</style></head><body>
+<svg width="960" height="900" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 z" fill="#1f4e79"/>
+  </marker>
+ </defs>
+ <text x="480" y="34" style="font-size:22px;fill:#0b2b4a;text-anchor:middle;font-weight:700">图 3-1  程序主流程</text>
+
+ <!-- 初始化块 -->
+ <rect x="300" y="60" width="360" height="230" rx="8" fill="#f7f9fb" stroke="#1f4e79" stroke-width="2"/>
+ <text x="480" y="86" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:700">初始化（约 3 秒）</text>
+ <text x="320" y="116" style="font-size:13.5px;fill:#3a4a5a">① MX_GPIO / DMA / ADC1 / I2C1 / TIM3 / USART1</text>
+ <text x="320" y="142" style="font-size:13.5px;fill:#3a4a5a">② USART1 波特率改为 9600（适配蓝牙）</text>
+ <text x="320" y="166" style="font-size:13.5px;fill:#3a4a5a">③ Motor_Init()　STBY 置高、PWM 启动、速度清零</text>
+ <text x="320" y="192" style="font-size:13.5px;fill:#3a4a5a">④ App_Init() → Line_Init()　白底标定 1.5 s</text>
+ <text x="320" y="218" style="font-size:13.5px;fill:#3a4a5a">⑤ Indicator_Init()　LED / 蜂鸣器复位</text>
+ <text x="320" y="244" style="font-size:13.5px;fill:#3a4a5a">⑥ IMU_Init()　身份校验 + 1000 次零偏采样</text>
+ <text x="320" y="270" style="font-size:13.5px;fill:#3a4a5a">⑦ 打印 READY，进入主循环</text>
+
+ <line x1="480" y1="290" x2="480" y2="330" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+
+ <!-- 主循环 -->
+ <rect x="230" y="332" width="500" height="120" rx="8" fill="#eef3f8" stroke="#1f4e79" stroke-width="2"/>
+ <text x="480" y="360" style="font-size:16px;fill:#12324f;text-anchor:middle;font-weight:700">while (1)　软件定拍</text>
+ <text x="250" y="390" style="font-size:13.5px;fill:#3a4a5a">if (HAL_GetTick() − last ≥ 10 ms)：</text>
+ <text x="270" y="414" style="font-size:13.5px;fill:#3a4a5a">Line_Update() → MPU6050_Update_Yaw() → App_Run()</text>
+ <text x="250" y="438" style="font-size:13.5px;fill:#3a4a5a">Indicator_Task()（非阻塞，每圈都跑）</text>
+
+ <line x1="480" y1="452" x2="480" y2="492" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+
+ <!-- App_Run 决策 -->
+ <rect x="230" y="494" width="500" height="60" rx="8" fill="#fdf1e3" stroke="#a86a1f" stroke-width="2"/>
+ <text x="480" y="522" style="font-size:15px;fill:#12324f;text-anchor:middle;font-weight:600">App_Run()：先取串口命令 → 再按状态机分发</text>
+ <text x="480" y="544" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">手动模式优先级最高（M 命令直接输出速度并返回）</text>
+
+ <!-- 四分支 -->
+ <line x1="300" y1="554" x2="180" y2="610" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+ <line x1="420" y1="554" x2="380" y2="610" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+ <line x1="540" y1="554" x2="580" y2="610" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+ <line x1="660" y1="554" x2="780" y2="610" stroke="#1f4e79" stroke-width="2" marker-end="url(#ar)"/>
+
+ <rect x="60" y="612" width="230" height="86" rx="8" fill="#f7f9fb" stroke="#9db4cc" stroke-width="1.6"/>
+ <text x="175" y="638" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">ST_IDLE</text>
+ <text x="175" y="660" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">Motor_Stop() 刹车</text>
+ <text x="175" y="680" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">等 S 命令 / 按键</text>
+
+ <rect x="310" y="612" width="230" height="86" rx="8" fill="#eef3f8" stroke="#1f4e79" stroke-width="1.6"/>
+ <text x="425" y="638" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">ST_RUN</text>
+ <text x="425" y="660" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">直道：航向 PD</text>
+ <text x="425" y="680" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">弧道：循迹 PD</text>
+
+ <rect x="560" y="612" width="230" height="86" rx="8" fill="#e8f5ec" stroke="#2f7d4f" stroke-width="1.6"/>
+ <text x="675" y="638" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">ST_DONE</text>
+ <text x="675" y="660" style="font-size:12.5px;fill:#4a5a6a;text-anchor:middle">停车 + 长鸣</text>
+
+ <rect x="810" y="612" width="120" height="86" rx="8" fill="#fdf0ef" stroke="#b3413a" stroke-width="1.6"/>
+ <text x="870" y="638" style="font-size:14px;fill:#12324f;text-anchor:middle;font-weight:600">ST_FAULT</text>
+ <text x="870" y="660" style="font-size:12px;fill:#4a5a6a;text-anchor:middle">停车 + 报警</text>
+
+ <!-- 回到主循环 -->
+ <path d="M175 698 L175 800 L948 800 L948 392 L734 392" stroke="#1f4e79" stroke-width="1.6" fill="none"
+       stroke-dasharray="6 4" marker-end="url(#ar)"/>
+ <text x="500" y="822" style="font-size:13px;fill:#4a5a6a;text-anchor:middle">处理完回到 while(1)，等下一个 10 ms 节拍</text>
+
+ <text x="40" y="850" style="font-size:13px;fill:#4a5a6a">说明：10 ms 定拍保证 PID 的差分间隔固定；声光任务放在定拍之外，不占用控制周期。</text>
+</svg>
+</body></html>
