@@ -12,13 +12,13 @@
  * ========================================================================= */
 
 #define BASE_SPEED        80       /* 直道基础速度 0~100 */
-#define ARC_SPEED         35       /* 弧道基础速度：降到 35，慢速过弯更稳 */
+#define ARC_SPEED         55       /* 弧道基础速度：35 太慢，提到 55 */
 #define SPEED_MIN         15       /* 单轮最低速度：降到 15，内轮可以更慢，转得更急 */
 
 #define TURN_MAX          32.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           10.0f    /* 循迹 比例 */
+#define KP_LINE           13.0f    /* 循迹 比例 */
 #define KD_LINE            6.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
@@ -27,7 +27,7 @@
 #define ARC_LOST_TICKS     8       /* 连续几拍检测不到线 = 弧线结束：8 拍=80ms，弧道中途偶发丢线不会误切段 */
 #define ARC_ACQUIRE_MS  1500       /* 弧线入口多久没找到线 = 故障（原 5000 太远，车会冲出去） */
 #define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
-#define ARC_SEARCH_SPEED  30.0f    /* 入弧搜索阶段速度：降速，给探头发现黑线的时间 */
+#define ARC_SEARCH_SPEED  40.0f    /* 入弧搜索阶段速度：40，向 55 过渡不至于突变 */
 #define ARC_SEARCH_TURN    6.0f    /* 搜索阶段转向修正上限 */
 #define ARC_SEARCH_DEADBAND 15.0f  /* 搜索阶段航向死区：偏差小于 15° 不修正 */
 
