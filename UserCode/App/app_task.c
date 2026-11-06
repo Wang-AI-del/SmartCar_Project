@@ -70,9 +70,9 @@ typedef struct
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 7500, 0 },                /* A→B 约 140cm */
+    { SEG_STRAIGHT, 8000, 0 },                /* A→B 约 140cm */
     { SEG_ARC,      ARC_LOST_TICKS, 180 },    /* B→C  右半圆，应转 180° */
-    { SEG_STRAIGHT, 7500, 0 },                /* C→D */
+    { SEG_STRAIGHT, 8000, 0 },                /* C→D */
     { SEG_ARC,      ARC_LOST_TICKS, 180 }     /* D→A  右半圆，应转 180° */
 };
 

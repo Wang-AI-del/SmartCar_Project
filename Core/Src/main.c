@@ -218,6 +218,19 @@ int main(void)
         App_Run();                 // 状态机 + PD
     }
     Indicator_Task();              // 声光可以每圈都跑，非阻塞的
+
+    /* ---- 运行状态：每 2.5 秒一行 ---- */
+    static uint32_t st_t = 0;
+    if (HAL_GetTick() - st_t >= 2500)
+    {
+        st_t = HAL_GetTick();
+        printf("ADC:%4u %4u %4u %4u %4u %4u %4u %4u | on=%d err=%4d | %s\r\n",
+               adc_dma_buf[0], adc_dma_buf[1], adc_dma_buf[2], adc_dma_buf[3],
+               adc_dma_buf[4], adc_dma_buf[5], adc_dma_buf[6], adc_dma_buf[7],
+               (int)Line_IsOnLine(),
+               (int)(Line_GetError() * 100.0f),
+               App_GetStateText());
+    }
   }
   /* USER CODE END 3 */
 }
