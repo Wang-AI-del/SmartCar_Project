@@ -11,19 +11,19 @@
  *  可调参数区（全部需要实测确定，先给经验初值）
  * ========================================================================= */
 
-#define BASE_SPEED        70       /* 直道/弧道基础速度 0~100 */
+#define BASE_SPEED        50       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
 #define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
 
 #define TURN_MAX          30.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE            8.0f    /* 循迹 比例 */
+#define KP_LINE           10.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
 #define KD_LINE            2.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */
 
-#define ARC_LOST_TICKS     3       /* 连续几拍检测不到线 = 弧线结束 */
+#define ARC_LOST_TICKS     5       /* 连续几拍检测不到线 = 弧线结束（30->50ms，防单次颠簸误判） */
 #define ARC_ACQUIRE_MS  1500       /* 弧线入口多久没找到线 = 故障（原 5000 太远，车会冲出去） */
 #define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
 
@@ -57,18 +57,18 @@ typedef struct
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 9000 },                /* A→B  约 140cm */
+    { SEG_STRAIGHT, 2000 },                /* A→B 约 140cm；宁可短，弧道会直行补上 */
     { SEG_ARC,      ARC_LOST_TICKS },      /* B→C  右弧 */
-    { SEG_STRAIGHT, 9000 },                /* C→D */
+    { SEG_STRAIGHT, 2000 },                /* C→D */
     { SEG_ARC,      ARC_LOST_TICKS }       /* D→A  左弧 → 结束停车 */
 };
 
 /* X 路线：A→C→B→D→A */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 11000 },               /* A→C  斜线，约 161cm */
+    { SEG_STRAIGHT, 2600 },                /* A→C 斜线，约 161cm */
     { SEG_ARC,      ARC_LOST_TICKS },      /* C→B  右弧（反向走） */
-    { SEG_STRAIGHT, 11000 },               /* B→D  斜线 */
+    { SEG_STRAIGHT, 2600 },                /* B→D 斜线 */
     { SEG_ARC,      ARC_LOST_TICKS }       /* D→A */
 };
 
