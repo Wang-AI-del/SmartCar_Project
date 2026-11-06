@@ -1,4 +1,5 @@
 #include "app_task.h"
+#include <math.h>
 #include "motor.h"
 #include "line_sensor.h"
 #include "imu.h"
@@ -18,8 +19,8 @@
 #define TURN_MAX          32.0f    /* 循迹转向差速上限 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
-#define KP_LINE           13.0f    /* 循迹 比例 */
-#define KD_LINE            6.0f    /* 循迹 微分 */
+#define KP_LINE           50.0f    /* 循迹 比例 */
+#define KD_LINE            15.0f    /* 循迹 微分 */
 
 #define KP_YAW             1.5f    /* 航向 比例（每度差速） */
 #define KD_YAW             0.2f    /* 航向 微分 */
@@ -48,6 +49,16 @@
 #define ARC_ALIGN_TOL       0.6f   /* 偏差小于它就算对准 */
 #define ARC_ALIGN_HOLD_MS  120     /* 连续对准多久才提速 */
 #define ARC_ALIGN_MAX_MS  1200     /* 对准阶段最长多久，超时强行进入循迹 */
+
+/* ---- 角度积分：用陀螺仪给弧道加一个几何约束 ----
+ * 进弯时（停车对准开始那一刻）记下基准航向，
+ * 弧内每拍算「已转过多少度」，转到 ARC_EXIT_DEG 就认为弧道结束，
+ * 不再只依赖“丢线拍数”。
+ * 180° 和 −180° 在环形角度上是同一个方向，所以取绝对值就行。 */
+#define ARC_EXIT_DEG      165.0f   /* 转过这么多度就认为弧道结束（留 15° 余量） */
+#define CORR_MS           400      /* 出弧后多久内做航向纠正 */
+#define CORR_SPEED        45       /* 纠正期间的速度上限 */
+#define CORR_KP_MUL       2.5f     /* 纠正期间的 KP_YAW 倍数 */
 #define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
@@ -101,9 +112,9 @@ static const Segment_t ROUTE_L[] =
  * 弧道段不看时间，由“连续 ARC_LOST_TICKS 拍丢线”结束。 */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 8600, 0 },                 /* A→C 斜线 161cm */
+    { SEG_STRAIGHT, 9200, 0 },                 /* A→C 斜线 161cm（17.5cm/s 约 9.2s） */
     { SEG_ARC,      ARC_LOST_TICKS, -180 },    /* C→B 反向半圆，应转 −180° */
-    { SEG_STRAIGHT, 8600, 0 },                 /* B→D 斜线 161cm */
+    { SEG_STRAIGHT, 9200, 0 },                 /* B→D 斜线 161cm */
     { SEG_ARC,      ARC_LOST_TICKS,  180 }     /* D→A 应转 180° */
 };
 
@@ -322,11 +333,25 @@ static void Run_Straight(void)
     float d   = err - last_yerr;
     last_yerr = err;
 
-    float corr = KP_YAW * err + KD_YAW * d;
+    /* ---- 出弧后的航向回正 ----
+     * 刚从弧道出来时，车头往往差几度到十几度。
+     * 前 CORR_MS 内用 2.5 倍的 KP_YAW 快速把车头扳正，
+     * 并且限速到 CORR_SPEED，不让它带着弯冲出去。 */
+    float  kp   = KP_YAW;
+    int16_t spd = BASE_SPEED;
+
+    if (seg_idx > 0 && route[seg_idx - 1].type == SEG_ARC &&
+        HAL_GetTick() - seg_t0 < CORR_MS)
+    {
+        kp  = KP_YAW * CORR_KP_MUL;
+        spd = CORR_SPEED;
+    }
+
+    float corr = kp * err + KD_YAW * d;
     corr = Clampf(corr, -CORR_MAX, CORR_MAX);
 
-    int16_t l = (int16_t)(BASE_SPEED - corr);
-    int16_t r = (int16_t)(BASE_SPEED + corr);
+    int16_t l = (int16_t)(spd - corr);
+    int16_t r = (int16_t)(spd + corr);
 
     if (l < SPEED_MIN) l = SPEED_MIN;
     if (r < SPEED_MIN) r = SPEED_MIN;
@@ -421,6 +446,11 @@ static void Run_Arc(void)
             arc_hold_ms = 0;
             last_line  = LINE_TRACK_SIGN * Line_GetError();
             last_turn  = 0.0f;
+
+            /* 停车后记录基准航向：此刻车是静止的，
+             * 读到的 yaw 最干净，用它当 180° 的起点 */
+            arc_entry_yaw = IMU_GetYaw();
+            printf("[ARC] base yaw=%.1f\r\n", (double)arc_entry_yaw);
         }
         return;
     }
@@ -536,6 +566,20 @@ static void Run_Arc(void)
 
     arc_seen = 1;
     lost_cnt = 0;
+
+    /* ---- 角度积分：已经转过多少度 ---- */
+    {
+        float turned = IMU_GetYaw() - arc_entry_yaw;
+        while (turned >  180.0f) turned -= 360.0f;
+        while (turned < -180.0f) turned += 360.0f;
+
+        if (fabsf(turned) >= ARC_EXIT_DEG)
+        {
+            printf("[ARC] exit turned=%.1f\r\n", (double)turned);
+            Seg_Next();
+            return;
+        }
+    }
 
     float err  = LINE_TRACK_SIGN * Line_GetError();   /* 弧内 PD 用的偏差（可单独取反） */
     float turn = KP_LINE * err + KD_LINE * (err - last_line);
