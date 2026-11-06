@@ -30,7 +30,6 @@
 #define LS_LPF_ALPHA      0.3f//一阶滞后滤波系数
 
 //----------------模块内部变量----------------
-//s_前缀=static，只在本文件可见，别的文件改不到
 
 static uint32_t s_white[8]; //8路各自的白底值，上电标定得到
 static uint16_t s_calib_ok=0; //标定是否成功：0=不可用，1=可用
@@ -50,7 +49,7 @@ void Line_Init(void)
     uint32_t sum[LS_NUM]={0};
 
     //最小值/最大值，用来判断这次标定靠不靠谱
-    //初值故意取"极端值"（vmin取最大、vmax取最小），这样第一次比较必然成立
+    //初值取最大S值"（vmin取最大、vmax取最小），这样第一次比较必然成立
     uint16_t vmin=0xFFFF;
     uint16_t vmax=0;
     int i,n;
@@ -70,11 +69,9 @@ void Line_Init(void)
     //第二段：求平均得到白底值，同时统计8路里的最小值和最大值
     for(i=0;i<8;i++)
     {
-        uint16_t w = (uint16_t)(sum[i] / LS_WHITE_SAMPLES); //这一路的白底
-
-        if (w<vmin) vmin = w; //记录最小
-        if (w>vmax) vmax = w; //记录最大
-        s_white[i] = w; //直接写入；万一校验失败，靠s_calib_ok挡住，不会被拿去用
+        s_white[i]=sum[i]/LS_WHITE_SAMPLES; //这一路的白底
+        if (s_white[i]<vmin) vmin=s_white[i]; //记录最小
+        if (s_white[i]>vmax) vmax=s_white[i]; //记录最大
     }
 
     //第三段：合法性校验。三个条件任意成立一个，就判这次标定失败
@@ -90,19 +87,17 @@ void Line_Init(void)
         return; //直接退出，下面打印白底那行不会执行
     }
 
-    //打印8路白底值供核对。正常应该在2000附近，且8个数彼此接近
+    //打印8路白底值供核对。8个数应彼此接近
     printf("%d %d %d %d %d %d %d %d\r\n",s_white[0],s_white[1],s_white[2],s_white[3],s_white[4],s_white[5],s_white[6],s_white[7]);
 
     s_calib_ok=1; //全部走完才盖章，这是唯一"授权模块开始工作"的地方
 }
 
 
-//----------------每10ms刷新一次----------------
 //只往s_error/s_on_line这两个缓存变量里写，别的地方只读它们
 void Line_Update(void)
 {
-    //入口第一件事先挡门：没标定成功就直接报脱线
-    //绝不能拿没标定的白底去算重心，否则会算出"车在正中间"这种假数据
+    //入口第一件事先看状态：没标定成功就直接报脱线
     if (!s_calib_ok)
     {
         s_error=LINE_ERROR_OFFLINE;
@@ -123,16 +118,18 @@ void Line_Update(void)
 		int w=(int)s_white[i]; //这一路的白底
         int d=(int)adc_dma_buf[i]-w;
         int span=LS_BLACK_REF-w; //这一路的满量程=黑线读数-白底读数
+		
 		if (span<100) span=100;
         if (d<0) d=0; //噪声导致的负黑度按0处理
         if (d>span) d=span; //超过黑线读数按满量程算，防止归一化后大于1000
+		
 		d=d*LS_DARK_FULL/span;
         s_dark[i]=(uint16_t)d;    //存下来，调试时能看到哪一路看到黑线
         sum_dark+=(uint32_t)d; //累加强度
-        sum_pos+= (uint32_t)(i*d); //累加"第几路×这一路有多黑"
+        sum_pos+=(uint32_t)(i*d); //累加"第几路×这一路有多黑"
     }
 
-    //八路加起来还没到阈值，说明一个都没压到线→判脱线
+    //八路加起来还没到阈值，说明一个都没压到线，判脱线
     if (sum_dark<LS_DARK_TH)
     {
         s_error=LINE_ERROR_OFFLINE;
@@ -151,8 +148,7 @@ void Line_Update(void)
 }
 
 
-//----------------对外接口：偏差----------------
-//单位是"探头间距"（约8mm），负=线偏左，正=线偏右
+//负=线偏左，正=线偏右
 //只搬运s_error，不在这里重新读ADC——计算只在Line_Update里做
 float Line_GetError(void)
 {
@@ -160,14 +156,14 @@ float Line_GetError(void)
 }
 
 
-//----------------对外接口：是否在线----------------
+//标定位：是否在线
 uint8_t Line_IsOnLine(void)
 {
     return s_on_line; //0=脱线，1=在线
 }
 
 
-//----------------对外接口：标定是否成功----------------
+//标定是否成功
 //没有串口/蓝牙时，上层靠它决定是否允许发车；0 表示这次上电白底没标定成功
 uint8_t Line_IsReady(void)
 {
