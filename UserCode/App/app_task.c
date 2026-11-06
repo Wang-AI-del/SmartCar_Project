@@ -11,10 +11,11 @@
  *  可调参数区（全部需要实测确定，先给经验初值）
  * ========================================================================= */
 
-#define BASE_SPEED        80       /* 直道/弧道基础速度 0~100（70 太快，40cm 弯跟不住） */
-#define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
+#define BASE_SPEED        80       /* 直道基础速度 0~100 */
+#define ARC_SPEED         45       /* 弧道基础速度：弯道专用，比直道慢，才转得过 40cm 的弯 */
+#define SPEED_MIN         15       /* 单轮最低速度：降到 15，内轮可以更慢，转得更急 */
 
-#define TURN_MAX          30.0f    /* 循迹转向差速上限 */
+#define TURN_MAX          45.0f    /* 循迹转向差速上限：30 太小，弯道转不过来 */
 #define CORR_MAX          25.0f    /* 航向保持差速上限 */
 
 #define KP_LINE           15.0f    /* 循迹 比例（40cm 弯需要更大的差速） */
@@ -340,8 +341,8 @@ static void Run_Arc(void)
          * 这里要求入弧满 ARC_MIN_MS 之后，才允许开始数脱线拍数。 */
         if (HAL_GetTick() - seg_t0 < ARC_MIN_MS)
         {
-            int16_t l2 = (int16_t)(BASE_SPEED + last_turn);
-            int16_t r2 = (int16_t)(BASE_SPEED - last_turn);
+            int16_t l2 = (int16_t)(ARC_SPEED + last_turn);
+            int16_t r2 = (int16_t)(ARC_SPEED - last_turn);
             if (l2 < SPEED_MIN) l2 = SPEED_MIN;
             if (r2 < SPEED_MIN) r2 = SPEED_MIN;
             Motor_SetSpeed(l2, r2);
@@ -358,8 +359,8 @@ static void Run_Arc(void)
         }
 
         /* 脱线期间保持上一拍转向量，别急停 */
-        int16_t l = (int16_t)(BASE_SPEED + last_turn);
-        int16_t r = (int16_t)(BASE_SPEED - last_turn);
+        int16_t l = (int16_t)(ARC_SPEED + last_turn);
+        int16_t r = (int16_t)(ARC_SPEED - last_turn);
         if (l < SPEED_MIN) l = SPEED_MIN;
         if (r < SPEED_MIN) r = SPEED_MIN;
         Motor_SetSpeed(l, r);
@@ -377,8 +378,8 @@ static void Run_Arc(void)
 
     turn = Clampf(turn, -TURN_MAX, TURN_MAX);
 
-    int16_t l = (int16_t)(BASE_SPEED + turn);
-    int16_t r = (int16_t)(BASE_SPEED - turn);
+    int16_t l = (int16_t)(ARC_SPEED + turn);
+    int16_t r = (int16_t)(ARC_SPEED - turn);
 
     if (l < SPEED_MIN) l = SPEED_MIN;
     if (r < SPEED_MIN) r = SPEED_MIN;
