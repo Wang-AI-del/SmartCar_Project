@@ -55,6 +55,13 @@
  * 弧内每拍算「已转过多少度」，转到 ARC_EXIT_DEG 就认为弧道结束，
  * 不再只依赖“丢线拍数”。
  * 180° 和 −180° 在环形角度上是同一个方向，所以取绝对值就行。 */
+/* ---- 入线时的姿态调整（原地转向）----
+ * 压线后停车，量出车头相对直道航向的偏差，
+ * 然后以陀螺仪为反馈原地转到正（闭环，不需标定系数）。 */
+#define ARC_ENTRY_TOL_DEG   3.0f   /* 航向偏差小于 3° 就不转 */
+#define ARC_ROT_SPEED      22.0f   /* 原地旋转的轮速 */
+#define ARC_ROT_MAX_MS      600    /* 单次旋转最长多久，超时强制进入对准 */
+
 #define ARC_EXIT_DEG      165.0f   /* 转过这么多度就认为弧道结束（留 15° 余量） */
 #define CORR_MS           400      /* 出弧后多久内做航向纠正 */
 #define CORR_SPEED        45       /* 纠正期间的速度上限 */
@@ -112,9 +119,9 @@ static const Segment_t ROUTE_L[] =
  * 弧道段不看时间，由“连续 ARC_LOST_TICKS 拍丢线”结束。 */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 9200, 0 },                 /* A→C 斜线 161cm（17.5cm/s 约 9.2s） */
+    { SEG_STRAIGHT, 10000, 0 },                 /* A→C 斜线 161cm（17.5cm/s 约 9.2s） */
     { SEG_ARC,      ARC_LOST_TICKS, -180 },    /* C→B 反向半圆，应转 −180° */
-    { SEG_STRAIGHT, 9200, 0 },                 /* B→D 斜线 161cm */
+    { SEG_STRAIGHT, 10000, 0 },                 /* B→D 斜线 161cm */
     { SEG_ARC,      ARC_LOST_TICKS,  180 }     /* D→A 应转 180° */
 };
 
@@ -171,6 +178,7 @@ typedef enum
 {
     ARC_SUB_SEARCH = 0,
     ARC_SUB_STOP,
+    ARC_SUB_ROTATE_IN,   /* 入线：原地转向，把车头扳回直道航向 */
     ARC_SUB_ALIGN,
     ARC_SUB_FOLLOW
 } ArcSub_t;
@@ -441,17 +449,56 @@ static void Run_Arc(void)
         Motor_Stop();
         if (HAL_GetTick() - arc_sub_t0 >= ARC_ALIGN_STOP_MS)
         {
+            /* 停车后记录基准航向：此刻车是静止的，
+             * 读到的 yaw 最干净，用它当 180° 的起点 */
+            arc_entry_yaw = IMU_GetYaw();
+
+            {
+                float hdg = IMU_GetYaw() - seg_yaw;
+                while (hdg >  180.0f) hdg -= 360.0f;
+                while (hdg < -180.0f) hdg += 360.0f;
+                printf("[ARC] base yaw=%.1f  entry-hdg=%.1f\r\n",
+                       (double)arc_entry_yaw, (double)hdg);
+            }
+
+            arc_sub    = ARC_SUB_ROTATE_IN;
+            arc_sub_t0 = HAL_GetTick();
+            arc_hold_ms = 0;
+            last_line  = LINE_TRACK_SIGN * Line_GetError();
+            last_turn  = 0.0f;
+        }
+        return;
+    }
+
+    /* ---- 阶段 1.5：原地转向，把车头掰回直道航向 ----
+     * 用陀螺仪闭环：差多少度就转到差不多少为止，不依赖"每度多少毫秒"的标定。
+     * 方向沿用 Run_Straight 已验证的约定：
+     *   需要增大 yaw（逆时针） → 左轮慢、右轮快
+     *   需要减小 yaw（顺时针） → 左轮快、右轮慢
+     * 原地转向时线可能离开探头视野，此阶段不判在线。 */
+    if (arc_sub == ARC_SUB_ROTATE_IN)
+    {
+        float hdg = IMU_GetYaw() - seg_yaw;
+        while (hdg >  180.0f) hdg -= 360.0f;
+        while (hdg < -180.0f) hdg += 360.0f;
+
+        if (fabsf(hdg) < ARC_ENTRY_TOL_DEG ||
+            HAL_GetTick() - arc_sub_t0 > ARC_ROT_MAX_MS)
+        {
+            printf("[ARC] entry-aligned hdg=%.1f\r\n", (double)hdg);
             arc_sub    = ARC_SUB_ALIGN;
             arc_sub_t0 = HAL_GetTick();
             arc_hold_ms = 0;
             last_line  = LINE_TRACK_SIGN * Line_GetError();
             last_turn  = 0.0f;
-
-            /* 停车后记录基准航向：此刻车是静止的，
-             * 读到的 yaw 最干净，用它当 180° 的起点 */
-            arc_entry_yaw = IMU_GetYaw();
-            printf("[ARC] base yaw=%.1f\r\n", (double)arc_entry_yaw);
+            Motor_Stop();
+            return;
         }
+
+        if (hdg > 0.0f)   /* 车头偏逆时针 → 顺时针转回来 */
+            Motor_SetSpeed((int16_t)ARC_ROT_SPEED, -(int16_t)ARC_ROT_SPEED);
+        else              /* 车头偏顺时针 → 逆时针转回来 */
+            Motor_SetSpeed(-(int16_t)ARC_ROT_SPEED, (int16_t)ARC_ROT_SPEED);
         return;
     }
 
@@ -575,7 +622,8 @@ static void Run_Arc(void)
 
         if (fabsf(turned) >= ARC_EXIT_DEG)
         {
-            printf("[ARC] exit turned=%.1f\r\n", (double)turned);
+            printf("[ARC] exit turned=%.1f  target=%d\r\n",
+                   (double)turned, (int)route[seg_idx].turn_deg);
             Seg_Next();
             return;
         }
