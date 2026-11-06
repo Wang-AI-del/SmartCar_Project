@@ -64,15 +64,16 @@ typedef struct
 {
     SegType_t type;
     uint16_t  param;
+    int16_t   turn_deg;   /* 弧道：本段应转多少度（+右 / −左）；直道填 0。半圆是 180，必须 int16 */
 } Segment_t;
 
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 7500 },                /* A→B 约 140cm */
-    { SEG_ARC,      ARC_LOST_TICKS },      /* B→C  半圆 */
-    { SEG_STRAIGHT, 7500 },                /* C→D */
-    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A  半圆 → 结束 */
+    { SEG_STRAIGHT, 7500, 0 },                /* A→B 约 140cm */
+    { SEG_ARC,      ARC_LOST_TICKS, 180 },    /* B→C  右半圆，应转 180° */
+    { SEG_STRAIGHT, 7500, 0 },                /* C→D */
+    { SEG_ARC,      ARC_LOST_TICKS, 180 }     /* D→A  右半圆，应转 180° */
 };
 
 /* X 路线：A→C→B→D→A */
@@ -89,10 +90,10 @@ static const Segment_t ROUTE_L[] =
  * 弧道段不看时间，由“连续 ARC_LOST_TICKS 拍丢线”结束。 */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 8600 },                /* A→C 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS },      /* C→B 半圆 */
-    { SEG_STRAIGHT, 8600 },                /* B→D 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS }       /* D→A 半圆 */
+    { SEG_STRAIGHT, 8600, 0 },                 /* A→C 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS, -180 },    /* C→B 反向半圆，应转 −180° */
+    { SEG_STRAIGHT, 8600, 0 },                 /* B→D 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS,  180 }     /* D→A 应转 180° */
 };
 
 #define SEGS_PER_LEG   4
@@ -141,6 +142,7 @@ static uint8_t  auto_beep  = 0xFF;
 static uint8_t  calib_fail_reported = 0;   /* 标定失败只报警一次 */
 static uint8_t  arc_prev_on = 0;           /* 上一拍的"在线"状态，用于进出线边沿检测 */
 static uint32_t arc_in_tick = 0;           /* 本段刚压上线的时刻（用于软启动） */
+static float    arc_entry_yaw = 0.0f;      /* 进入弧道时的航向，用来算出弧后的目标航向 */
 
 /* 标定失败是否发声：1=响一次（默认），0=完全不响 */
 #define LINE_FAIL_ALARM   1
@@ -232,10 +234,31 @@ static void Seg_Begin(void)
     last_turn = 0.0f;
     last_yerr = 0.0f;
 
-    /* 直道的目标航向：每进入一段直道，就以当前实际航向为准。
-     * 弧道不做任何角度推算，进出弯全部交给循迹判据。 */
     if (s->type == SEG_STRAIGHT)
-        seg_yaw = IMU_GetYaw();
+    {
+        /* 直道的目标航向：
+         * • 第一段或上一段不是弧道 → 以当前实际航向为准；
+         * • 刚从弧道出来 → 用「入弧航向 + 该弧应转角度」，
+         *   而不是直接采信当前航向。
+         *   否则弧道里少转的那几度会被当成正确方向保留下来，
+         *   直道就会斜着跑。用名义角度作为目标，弧后的 yaw 闭环
+         *   才会把残余误差主动纠回来。 */
+        if (seg_idx > 0 && route[seg_idx - 1].type == SEG_ARC)
+        {
+            float y = arc_entry_yaw + (float)route[seg_idx - 1].turn_deg;
+            while (y >  180.0f) y -= 360.0f;
+            while (y < -180.0f) y += 360.0f;
+            seg_yaw = y;
+        }
+        else
+        {
+            seg_yaw = IMU_GetYaw();
+        }
+    }
+    else
+    {
+        arc_entry_yaw = IMU_GetYaw();   /* 入弧：记下此刻航向 */
+    }
 
     /* ---- 段切换提示音（用时长区分，非阻塞）----
      * 第 0 段          ：长响 300ms —— 发车
