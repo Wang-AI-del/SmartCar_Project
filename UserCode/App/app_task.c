@@ -11,7 +11,7 @@
  *  可调参数区（全部需要实测确定，先给经验初值）
  * ========================================================================= */
 
-#define BASE_SPEED        45       /* 直道/弧道基础速度 0~100 */
+#define BASE_SPEED        70       /* 直道/弧道基础速度 0~100 */
 #define SPEED_MIN         25       /* 单轮最低速度，防止一侧停转 */
 
 #define TURN_MAX          30.0f    /* 循迹转向差速上限 */
@@ -24,7 +24,8 @@
 #define KD_YAW             0.2f    /* 航向 微分 */
 
 #define ARC_LOST_TICKS     3       /* 连续几拍检测不到线 = 弧线结束 */
-#define ARC_ACQUIRE_MS  5000       /* 弧线入口多久没找到线 = 故障 */
+#define ARC_ACQUIRE_MS  1500       /* 弧线入口多久没找到线 = 故障（原 5000 太远，车会冲出去） */
+#define ARC_MIN_MS       300       /* 入弧后至少停留这么久，才允许判"弧线结束" */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
 
@@ -257,7 +258,8 @@ static void Run_Arc(void)
     {
         if (!arc_seen)
         {
-            /* 还没压上线：保持直行，超时判故障 */
+            /* 还没压上线：保持直行，超时判故障
+             * ARC_ACQUIRE_MS 取得小一点，车不会在找不到线时一路冲出去 */
             if (HAL_GetTick() - seg_t0 > ARC_ACQUIRE_MS)
             {
                 printf("[FAULT] ARC #%d no line within %d ms\r\n",
@@ -269,9 +271,26 @@ static void Run_Arc(void)
             return;
         }
 
+        /* ---- 入弧后的最短停留保护 ----
+         * 从直道切入弧道时，车往往是以小夹角"擦"到线，
+         * 探头扫过一两路就立刻又离线。若不加保护，3 拍（30ms）后
+         * 就会被误判为"弧道走完了"，直接跳到下一段直道。
+         * 这里要求入弧满 ARC_MIN_MS 之后，才允许开始数脱线拍数。 */
+        if (HAL_GetTick() - seg_t0 < ARC_MIN_MS)
+        {
+            int16_t l2 = (int16_t)(BASE_SPEED + last_turn);
+            int16_t r2 = (int16_t)(BASE_SPEED - last_turn);
+            if (l2 < SPEED_MIN) l2 = SPEED_MIN;
+            if (r2 < SPEED_MIN) r2 = SPEED_MIN;
+            Motor_SetSpeed(l2, r2);
+            return;
+        }
+
         /* 压过线又丢了：连续 N 拍才认定弧线结束 */
         if (++lost_cnt >= s->param)
         {
+            printf("[ARC-CHK] #%d lost_cnt=%d param=%d, jump to next\r\n",
+                   (int)seg_idx, (int)lost_cnt, (int)s->param);
             Seg_Next();
             return;
         }
