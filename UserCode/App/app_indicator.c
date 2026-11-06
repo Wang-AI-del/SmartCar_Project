@@ -7,11 +7,38 @@
 #define LED_ON()        HAL_GPIO_WritePin(LED_PORT, LED_PIN, GPIO_PIN_RESET)
 #define LED_OFF()       HAL_GPIO_WritePin(LED_PORT, LED_PIN, GPIO_PIN_SET)
 
-// 假设蜂鸣器接在 PE0，高电平触发（有源蜂鸣器）
+// 蜂鸣器接在 PE0（TMB12A05 有源蜂鸣器，经 Q1/S8050 驱动）
 #define BEEP_PORT       GPIOE
 #define BEEP_PIN        GPIO_PIN_0
+
+/* ================= 蜂鸣器极性 / 使能 选择 =================
+ * BEEP_MODE = 0：完全禁用，PE0 不被驱动（比赛静音时用）
+ * BEEP_MODE = 1：高电平有效（PE0 高 -> 基极导通 -> 响）
+ * BEEP_MODE = 2：低电平有效（低电平触发模块，或 PNP 管驱动）
+ *
+ * 现在是面包板方案，选 2：
+ *   江科大配套的有源蜂鸣器，低电平触发。
+ *   接法 VCC->3.3V、GND->GND、IO->PE0。
+ *   模块板上自带三极管和限流电阻，不用再外接三极管。
+ *
+ * 换回原板（Q1 是 S8050 NPN，R5 从 PE0 接基极，发射极接地）
+ * 时必须改回 1，否则变成上电常响、该响时不响。
+ *
+ * 红线：模块 VCC 只能接 3.3V。接 5V 就是用 5V 去打 PE0，
+ *       电流会经引脚内部 ESD 二极管倒灌进 3.3V 轨，可能烧口。
+ * ========================================================= */
+#define BEEP_MODE       2
+
+#if   BEEP_MODE == 1
 #define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
 #define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#elif BEEP_MODE == 2
+#define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
+#else
+#define BEEP_ON()       do { } while (0)
+#define BEEP_OFF()      do { } while (0)
+#endif
 
 // ================= 内部变量 =================
 static uint32_t beep_end_tick = 0; // 记录蜂鸣器应该关闭的时间点

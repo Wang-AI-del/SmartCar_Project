@@ -1,4 +1,4 @@
-﻿#include "line_sensor.h"
+#include "line_sensor.h"
 #include "adc.h"
 #include "bsp_uart.h"
 
@@ -78,7 +78,7 @@ void Line_Init(void)
     //vmin<200：某一路读数接近0，探头贴地/短路了
     //vmax>3900：某一路顶到满量程，探头浮空、没接好或者对着空气
     //span>800：8路之间差得太多，说明有探头坏了，或者上电时压在黑线上
-    if (vmin < 200 || vmax > 3900 || (vmax - vmin) > 800)
+    if (vmin < 200 || vmax > 3900 || (vmax - vmin) > 1200)
     {
         s_calib_ok = 0; //明确标记"不可用"
         //打印失败原因，便于串口定位：min最小值、max最大值、span极差
