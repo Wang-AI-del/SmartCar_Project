@@ -7,18 +7,27 @@
 #define LED_ON()        HAL_GPIO_WritePin(LED_PORT, LED_PIN, GPIO_PIN_RESET)
 #define LED_OFF()       HAL_GPIO_WritePin(LED_PORT, LED_PIN, GPIO_PIN_SET)
 
-// 假设蜂鸣器接在 PE0，高电平触发（有源蜂鸣器）
+// 蜂鸣器接在 PE0（TMB12A05 有源蜂鸣器，经 Q1/S8050 驱动）
 #define BEEP_PORT       GPIOE
 #define BEEP_PIN        GPIO_PIN_0
 
-/* BEEP_ENABLE = 0：完全禁用蜂鸣器（硬件异常或比赛静音时用）
- *                 此时 BEEP_ON / BEEP_OFF 都编译成空操作，PE0 不再被驱动
- * BEEP_ENABLE = 1：正常使用蜂鸣器 */
-#define BEEP_ENABLE     0
+/* ================= 蜂鸣器极性 / 使能 选择 =================
+ * BEEP_MODE = 0：完全禁用，PE0 不被驱动（硬件异常或比赛静音时用）
+ * BEEP_MODE = 1：高电平有效（三极管 NPN，基极经 R5 接 PE0，原设计假设）
+ * BEEP_MODE = 2：低电平有效（蜂鸣器经 PNP / 或直接灌电流到 PE0 的接法）
+ *
+ * 判据：上电后蜂鸣器长响不停，说明"写低"反而把它打开了，
+ *       这种情况下应选 2（或 0 先静音）。
+ *       BEEP_MODE = 2 时本代码把 PE0 驱动为高电平即静音。
+ * ========================================================= */
+#define BEEP_MODE       2
 
-#if BEEP_ENABLE
+#if   BEEP_MODE == 1
 #define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
 #define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#elif BEEP_MODE == 2
+#define BEEP_ON()       HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_RESET)
+#define BEEP_OFF()      HAL_GPIO_WritePin(BEEP_PORT, BEEP_PIN, GPIO_PIN_SET)
 #else
 #define BEEP_ON()       do { } while (0)
 #define BEEP_OFF()      do { } while (0)
