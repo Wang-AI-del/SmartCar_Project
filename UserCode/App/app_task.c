@@ -30,6 +30,12 @@
 #define ARC_SEARCH_SPEED  30.0f    /* 入弧搜索阶段速度：降速，给探头发现黑线的时间 */
 #define ARC_SEARCH_TURN    6.0f    /* 搜索阶段转向修正上限 */
 #define ARC_SEARCH_DEADBAND 15.0f  /* 搜索阶段航向死区：偏差小于 15° 不修正 */
+
+/* 弧内循迹 PD 使用的偏差符号：
+ *   +1.0f = 与 Line_GetError() 同号
+ *   -1.0f = 取反（入弯方向对、但弧内跟随方向相反时用）
+ * 注意：只影响弧内 PD，不影响串口打印的 err=、也不影响入弯方向。 */
+#define LINE_TRACK_SIGN   (-1.0f)
 #define ARC_SOFT_MS      250       /* 刚压上线的前 250ms 做转向软启动 */
 #define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
@@ -408,7 +414,7 @@ static void Run_Arc(void)
     arc_seen = 1;
     lost_cnt = 0;
 
-    float err  = Line_GetError();
+    float err  = LINE_TRACK_SIGN * Line_GetError();   /* 弧内 PD 用的偏差（可单独取反） */
     float turn = KP_LINE * err + KD_LINE * (err - last_line);
 
     last_line = err;
