@@ -141,7 +141,11 @@ void Line_Update(void)
     //两个(float)强转不能省：uint32_t直接相除是整数除法，小数会被整个砍掉，
     //位置只能得到0、1、2这种整数，分辨率退化成8mm，车会一格一格地抖
 	float raw=(float)sum_pos/(float)sum_dark-LS_MID;
+
+    //一阶低通滤波：新值占30%，上一拍占70%，专门压单帧抖动
 	if(!s_on_line)s_error=raw;
+    //刚从脱线恢复的第一帧不滤波，直接采信本拍，
+    //否则要从99.0按30%的速度爬回来，前几拍全是假的
     s_error=(1-LS_LPF_ALPHA)*s_error+LS_LPF_ALPHA*raw;
 
     s_on_line=1; //走到这里说明在线，且偏差有效
