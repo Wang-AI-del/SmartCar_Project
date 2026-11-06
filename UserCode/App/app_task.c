@@ -57,16 +57,16 @@ typedef struct
 {
     SegType_t type;
     uint16_t  param;
-    int8_t    turn_deg;   /* 弧道：本段应转多少度（+右 / −左）；直道填 0 */
+    int16_t   turn_deg;   /* 弧道：本段应转多少度（+右 / −左）；直道填 0。半圆是 180，必须 int16 */
 } Segment_t;
 
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
     { SEG_STRAIGHT, 7500, 0 },                /* A→B 约 140cm */
-    { SEG_ARC,      ARC_LOST_TICKS,  90 },    /* B→C  右弧，应转 +90° */
+    { SEG_ARC,      ARC_LOST_TICKS, 180 },    /* B→C  右半圆，应转 180° */
     { SEG_STRAIGHT, 7500, 0 },                /* C→D */
-    { SEG_ARC,      ARC_LOST_TICKS,  90 }     /* D→A  右弧，应转 +90° */
+    { SEG_ARC,      ARC_LOST_TICKS, 180 }     /* D→A  右半圆，应转 180° */
 };
 
 /* X 路线：A→C→B→D→A */
@@ -84,9 +84,9 @@ static const Segment_t ROUTE_L[] =
 static const Segment_t ROUTE_X[] =
 {
     { SEG_STRAIGHT, 8600, 0 },                 /* A→C 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS, -90 },     /* C→B 反向弧，应转 −90° */
+    { SEG_ARC,      ARC_LOST_TICKS, -180 },    /* C→B 反向半圆，应转 −180° */
     { SEG_STRAIGHT, 8600, 0 },                 /* B→D 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS,  90 }      /* D→A 应转 +90° */
+    { SEG_ARC,      ARC_LOST_TICKS,  180 }     /* D→A 应转 180° */
 };
 
 #define SEGS_PER_LEG   4
