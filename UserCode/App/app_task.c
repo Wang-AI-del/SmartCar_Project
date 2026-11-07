@@ -61,6 +61,9 @@
 #define ARC_ENTRY_TOL_DEG   3.0f   /* 航向偏差小于 3° 就不转 */
 #define ARC_ROT_SPEED      22.0f   /* 原地旋转的轮速 */
 #define ARC_ROT_MAX_MS      600    /* 单次旋转最长多久，超时强制进入对准 */
+#define ARC_ROT_SKIP_DEG   18.0f   /* 偏差超过这个角度就不硬掰：
+                                    * 斜线进弧时本来就有约 30° 的几何夹角，
+                                    * 那不是车摆歪了，硬掰反而更远 */
 
 #define ARC_EXIT_DEG      165.0f   /* 转过这么多度就认为弧道结束（留 15° 余量） */
 #define CORR_MS           400      /* 出弧后多久内做航向纠正 */
@@ -481,6 +484,19 @@ static void Run_Arc(void)
         float hdg = IMU_GetYaw() - seg_yaw;
         while (hdg >  180.0f) hdg -= 360.0f;
         while (hdg < -180.0f) hdg += 360.0f;
+
+        if (fabsf(hdg) > ARC_ROT_SKIP_DEG)
+        {
+            /* 偏差过大：多半是斜线进弧的几何夹角，交给循迹去掰 */
+            printf("[ARC] skip rotate, hdg=%.1f (geo)\r\n", (double)hdg);
+            arc_sub    = ARC_SUB_ALIGN;
+            arc_sub_t0 = HAL_GetTick();
+            arc_hold_ms = 0;
+            last_line  = LINE_TRACK_SIGN * Line_GetError();
+            last_turn  = 0.0f;
+            Motor_Stop();
+            return;
+        }
 
         if (fabsf(hdg) < ARC_ENTRY_TOL_DEG ||
             HAL_GetTick() - arc_sub_t0 > ARC_ROT_MAX_MS)
