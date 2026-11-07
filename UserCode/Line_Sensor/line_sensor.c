@@ -24,14 +24,7 @@
 #define LS_STARTUP_DELAY  1500 //上电后留给"把车摆到白纸上"的时间，单位ms
 
 #define LS_MID            3.5f //8路的几何中心下标：(0+7)/2
-/* 8 路黑度总和阈值。
- * 原来 300 比噪声还低：对比度只有 300 码时，归一化放大 3.85 倍，
- * 8 路噪声之和最坏可达 460，白底上 on 一直为 1，
- * 导致弧道段永远不结束、出弯无法触发。 */
-#define LS_DARK_TH        700
-/* 辅助判据：只要有一路真正压到黑线（d 很大），
- * 即使总和不够也算在线。避免“线只压到一路”时误判脱线。 */
-#define LS_DARK_MAX       500
+#define LS_DARK_TH        300//8路黑度总和的阈值，低于它就算脱线
 #define LS_BLACK_REF      3960 //黑线的典型读数，用来当"满量程"；换黑线材质要重测
 #define LS_DARK_FULL      1000 //归一化后的满量程
 #define LS_LPF_ALPHA      0.3f//一阶滞后滤波系数
@@ -117,7 +110,6 @@ void Line_Update(void)
     //两个都必须uint32_t：sum_pos最大7×4095×8≈23万，16位装不下
     uint32_t sum_dark=0;
     uint32_t sum_pos=0;
-    uint32_t dmax=0;      /* 单路最大黑度，用于辅助判据 */
 
     for(int i=0;i<LS_NUM;i++)
     {
@@ -133,13 +125,12 @@ void Line_Update(void)
 		
 		d=d*LS_DARK_FULL/span;
         s_dark[i]=(uint16_t)d;    //存下来，调试时能看到哪一路看到黑线
-        if ((uint32_t)d > dmax) dmax = (uint32_t)d;
         sum_dark+=(uint32_t)d; //累加强度
         sum_pos+=(uint32_t)(i*d); //累加"第几路×这一路有多黑"
     }
 
-    //总和不够、且没有任何一路真正压到线，才判脱线
-    if (sum_dark < LS_DARK_TH && dmax < LS_DARK_MAX)
+    //八路加起来还没到阈值，说明一个都没压到线，判脱线
+    if (sum_dark<LS_DARK_TH)
     {
         s_error=LINE_ERROR_OFFLINE;
         s_on_line=0;
