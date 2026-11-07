@@ -96,16 +96,17 @@ typedef struct
 {
     SegType_t type;
     uint16_t  param;
-    int16_t   turn_deg;   /* 弧道：本段应转多少度（+右 / −左）；直道填 0。半圆是 180，必须 int16 */
+    int16_t   turn_deg;   /* 出弯后目标航向 = 基准 + 本值 */
+    int16_t   exit_deg;   /* 转过这么多度就算弧道结束（直道填 0） */
 } Segment_t;
 
 /* L 路线：A→B→C→D→A */
 static const Segment_t ROUTE_L[] =
 {
-    { SEG_STRAIGHT, 8000, 0 },                /* A→B 约 140cm */
-    { SEG_ARC,      ARC_LOST_TICKS, 180 },    /* B→C  右半圆，应转 180° */
-    { SEG_STRAIGHT, 8000, 0 },                /* C→D */
-    { SEG_ARC,      ARC_LOST_TICKS, 180 }     /* D→A  右半圆，应转 180° */
+    { SEG_STRAIGHT, 8000,    0,   0 },        /* A→B 约 140cm */
+    { SEG_ARC,      ARC_LOST_TICKS, 180, 165 }, /* B→C 相切半圆，物理转 180° */
+    { SEG_STRAIGHT, 8000,    0,   0 },        /* C→D */
+    { SEG_ARC,      ARC_LOST_TICKS, 180, 165 }  /* D→A */
 };
 
 /* X 路线：A→C→B→D→A */
@@ -122,10 +123,10 @@ static const Segment_t ROUTE_L[] =
  * 弧道段不看时间，由“连续 ARC_LOST_TICKS 拍丢线”结束。 */
 static const Segment_t ROUTE_X[] =
 {
-    { SEG_STRAIGHT, 10000, 0 },                 /* A→C 斜线 161cm（17.5cm/s 约 9.2s） */
-    { SEG_ARC,      ARC_LOST_TICKS, -180 },    /* C→B 反向半圆，应转 −180° */
-    { SEG_STRAIGHT, 10000, 0 },                 /* B→D 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS,  180 }     /* D→A 应转 180° */
+    { SEG_STRAIGHT, 10000,    0,   0 },         /* A→C 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS,  120, 135 },/* C→B：斜线以 29.7° 切入，净转约 150° */
+    { SEG_STRAIGHT, 10000,    0,   0 },         /* B→D 斜线 161cm */
+    { SEG_ARC,      ARC_LOST_TICKS, -120, 135 } /* D→A：对称 */
 };
 
 #define SEGS_PER_LEG   4
@@ -404,6 +405,26 @@ static void Run_Arc(void)
         }
     }
 
+    /* ============ 出弯主判据：角度积分 ============
+     * 必须放在 if(!on_now) 之前。
+     * 半圆黑线走到头时 on 会先掉 0；若这块放在丢线分支后面，
+     * 它永远不会被执行，出弯只能等“连续 8 拍丢线”。
+     * arc_seen 守卫：只有真正压过线之后才允许按角度出弯。 */
+    if (arc_seen && s->exit_deg > 0)
+    {
+        float turned0 = IMU_GetYaw() - arc_entry_yaw;
+        while (turned0 >  180.0f) turned0 -= 360.0f;
+        while (turned0 < -180.0f) turned0 += 360.0f;
+
+        if (fabsf(turned0) >= (float)s->exit_deg)
+        {
+            printf("[ARC] exit turned=%.1f  exit_deg=%d  target=%d\r\n",
+                   (double)turned0, (int)s->exit_deg, (int)s->turn_deg);
+            Seg_Next();
+            return;
+        }
+    }
+
     /* ============ 弧道四个子阶段：搜索 → 停车 → 对准 → 循迹 ============ */
 
     /* ---- 阶段 0：搜索（还没压到线）---- */
@@ -609,12 +630,24 @@ static void Run_Arc(void)
             return;
         }
 
-        /* 压过线又丢了：连续 N 拍才认定弧线结束 */
+        /* 压过线又丢了：连续 N 拍 + 角度守卫才认定弧线结束。
+         * 角度守卫：没转到 exit_deg−30° 之前，丢线不算结束。
+         * 斜线进弧时车会摆动， on 会短暂丢失，
+         * 不加守卫就会在进弧不久就被误判为“弧道走完”。 */
         if (++lost_cnt >= s->param)
         {
-            printf("[ARC-CHK] #%d lost_cnt=%d param=%d, jump to next\r\n",
-                   (int)seg_idx, (int)lost_cnt, (int)s->param);
-            Seg_Next();
+            float turned1 = IMU_GetYaw() - arc_entry_yaw;
+            while (turned1 >  180.0f) turned1 -= 360.0f;
+            while (turned1 < -180.0f) turned1 += 360.0f;
+
+            if (fabsf(turned1) >= (float)s->exit_deg - 30.0f)
+            {
+                printf("[ARC-CHK] #%d lost_cnt=%d turned=%.1f, jump\r\n",
+                       (int)seg_idx, (int)lost_cnt, (double)turned1);
+                Seg_Next();
+                return;
+            }
+            lost_cnt = s->param;   /* 持住计数，下一拍继续判角度 */
             return;
         }
 
@@ -629,21 +662,6 @@ static void Run_Arc(void)
 
     arc_seen = 1;
     lost_cnt = 0;
-
-    /* ---- 角度积分：已经转过多少度 ---- */
-    {
-        float turned = IMU_GetYaw() - arc_entry_yaw;
-        while (turned >  180.0f) turned -= 360.0f;
-        while (turned < -180.0f) turned += 360.0f;
-
-        if (fabsf(turned) >= ARC_EXIT_DEG)
-        {
-            printf("[ARC] exit turned=%.1f  target=%d\r\n",
-                   (double)turned, (int)route[seg_idx].turn_deg);
-            Seg_Next();
-            return;
-        }
-    }
 
     float err  = LINE_TRACK_SIGN * Line_GetError();   /* 弧内 PD 用的偏差（可单独取反） */
     float turn = KP_LINE * err + KD_LINE * (err - last_line);

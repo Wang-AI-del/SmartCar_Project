@@ -24,7 +24,7 @@
 #define LS_STARTUP_DELAY  1500 //上电后留给"把车摆到白纸上"的时间，单位ms
 
 #define LS_MID            3.5f //8路的几何中心下标：(0+7)/2
-#define LS_DARK_TH        300//8路黑度总和的阈值，低于它就算脱线
+#define LS_DARK_TH        600//8路黑度总和的阈值，低于它就算脱线
 #define LS_BLACK_REF      3960 //黑线的典型读数，用来当"满量程"；换黑线材质要重测
 #define LS_DARK_FULL      1000 //归一化后的满量程
 #define LS_LPF_ALPHA      0.3f//一阶滞后滤波系数
