@@ -124,9 +124,9 @@ static const Segment_t ROUTE_L[] =
 static const Segment_t ROUTE_X[] =
 {
     { SEG_STRAIGHT, 10000,    0,   0 },         /* A→C 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS,  120, 135 },/* C→B：斜线以 29.7° 切入，净转约 150° */
+    { SEG_ARC,      ARC_LOST_TICKS,  120, 205 },/* C→B：斜线以 29.7° 切入，净转约 150° */
     { SEG_STRAIGHT, 10000,    0,   0 },         /* B→D 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS, -120, 135 } /* D→A：对称 */
+    { SEG_ARC,      ARC_LOST_TICKS, -120, 205 } /* D→A：对称 */
 };
 
 #define SEGS_PER_LEG   4
@@ -175,7 +175,9 @@ static uint8_t  auto_beep  = 0xFF;
 static uint8_t  calib_fail_reported = 0;   /* 标定失败只报警一次 */
 static uint8_t  arc_prev_on = 0;           /* 上一拍的"在线"状态，用于进出线边沿检测 */
 static uint32_t arc_in_tick = 0;           /* 本段刚压上线的时刻（用于软启动） */
-static float    arc_entry_yaw = 0.0f;      /* 进入弧道时的航向，用来算出弧后的目标航向 */
+static float    arc_entry_yaw = 0.0f;
+static float    arc_accum     = 0.0f;   /* 弧道累积转角（不回绕，单调累加） */
+static float    arc_last_yaw  = 0.0f;   /* 上一拍的航向 */      /* 进入弧道时的航向，用来算出弧后的目标航向 */
 
 /* 弧道子阶段：搜索 → 停车 → 对准 → 循迹 */
 typedef enum
@@ -277,8 +279,10 @@ static void Seg_Begin(void)
     arc_seen  = 0;
     arc_prev_on = 0;          /* 每段开始时复位进出线边沿标志 */
     arc_in_tick = 0;
-    arc_sub     = ARC_SUB_SEARCH;
-    arc_sub_t0  = 0;
+    arc_sub      = ARC_SUB_SEARCH;
+    arc_sub_t0   = 0;
+    arc_accum    = 0.0f;
+    arc_last_yaw = IMU_GetYaw();
     arc_hold_ms = 0;
     last_line = 0.0f;
     last_turn = 0.0f;
@@ -383,6 +387,18 @@ static void Run_Arc(void)
     const Segment_t *s = &route[seg_idx];
     uint8_t on_now = Line_On();
 
+    /* ---- 角度累积：每拍记增量，不回绕 ----
+     * 用回绕后的绝对值判断会出错：
+     * X 路线总转角约 210°，超过 180° 后符号会翻，
+     * 导致在 3/4 处就误判出弯。 */
+    {
+        float dyaw = IMU_GetYaw() - arc_last_yaw;
+        while (dyaw >  180.0f) dyaw -= 360.0f;
+        while (dyaw < -180.0f) dyaw += 360.0f;
+        arc_accum   += dyaw;
+        arc_last_yaw = IMU_GetYaw();
+    }
+
     /* ---- 进出黑线的提示音（边沿触发：只在状态变化的那一拍响）----
      * 进线：120ms（嘀）
      * 出线：60ms（更短一声，表示丢线）
@@ -412,14 +428,10 @@ static void Run_Arc(void)
      * arc_seen 守卫：只有真正压过线之后才允许按角度出弯。 */
     if (arc_seen && s->exit_deg > 0)
     {
-        float turned0 = IMU_GetYaw() - arc_entry_yaw;
-        while (turned0 >  180.0f) turned0 -= 360.0f;
-        while (turned0 < -180.0f) turned0 += 360.0f;
-
-        if (fabsf(turned0) >= (float)s->exit_deg)
+        if (fabsf(arc_accum) >= (float)s->exit_deg)
         {
-            printf("[ARC] exit turned=%.1f  exit_deg=%d  target=%d\r\n",
-                   (double)turned0, (int)s->exit_deg, (int)s->turn_deg);
+            printf("[ARC] exit accum=%.1f  exit_deg=%d  target=%d\r\n",
+                   (double)arc_accum, (int)s->exit_deg, (int)s->turn_deg);
             Seg_Next();
             return;
         }
@@ -476,6 +488,8 @@ static void Run_Arc(void)
             /* 停车后记录基准航向：此刻车是静止的，
              * 读到的 yaw 最干净，用它当 180° 的起点 */
             arc_entry_yaw = IMU_GetYaw();
+            arc_accum     = 0.0f;          /* 基准建立的那一刻开始累加 */
+            arc_last_yaw  = IMU_GetYaw();
 
             {
                 float hdg = IMU_GetYaw() - seg_yaw;
@@ -636,14 +650,11 @@ static void Run_Arc(void)
          * 不加守卫就会在进弧不久就被误判为“弧道走完”。 */
         if (++lost_cnt >= s->param)
         {
-            float turned1 = IMU_GetYaw() - arc_entry_yaw;
-            while (turned1 >  180.0f) turned1 -= 360.0f;
-            while (turned1 < -180.0f) turned1 += 360.0f;
-
-            if (fabsf(turned1) >= (float)s->exit_deg - 30.0f)
+            /* 用累积转角（不回绕）判，避免超过 180° 后符号翻转 */
+            if (fabsf(arc_accum) >= (float)s->exit_deg - 30.0f)
             {
-                printf("[ARC-CHK] #%d lost_cnt=%d turned=%.1f, jump\r\n",
-                       (int)seg_idx, (int)lost_cnt, (double)turned1);
+                printf("[ARC-CHK] #%d lost_cnt=%d accum=%.1f, jump\r\n",
+                       (int)seg_idx, (int)lost_cnt, (double)arc_accum);
                 Seg_Next();
                 return;
             }
