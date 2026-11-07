@@ -65,10 +65,10 @@
                                     * 斜线进弧时本来就有约 30° 的几何夹角，
                                     * 那不是车摆歪了，硬掰反而更远 */
 
-#define ARC_EXIT_DEG      165.0f   /* 转过这么多度就认为弧道结束（留 15° 余量） */
-#define CORR_MS           400      /* 出弧后多久内做航向纠正 */
+#define ARC_EXIT_DEG      176.0f   /* 接近 180 才出弯：太早切会“切掉”弧道最后一段，车沿切线外偏 */
+#define CORR_MS           350      /* 出弧后多久内做航向纠正 */
 #define CORR_SPEED        45       /* 纠正期间的速度上限 */
-#define CORR_KP_MUL       2.5f     /* 纠正期间的 KP_YAW 倍数 */
+#define CORR_KP_MUL       1.8f     /* 纠正期间的 KP_YAW 倍数（2.5 太猛，出弯会外甩） */
 #define ARC_SOFT_TURN    15.0f     /* 软启动期间的差速上限 */
 
 #define LAP_TOTAL          1       /* 跑几圈：先 1 圈，跑稳后改 4 */
