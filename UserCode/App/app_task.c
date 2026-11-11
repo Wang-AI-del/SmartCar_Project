@@ -124,9 +124,9 @@ static const Segment_t ROUTE_L[] =
 static const Segment_t ROUTE_X[] =
 {
     { SEG_STRAIGHT, 10000,    0,   0 },         /* A→C 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS,  120, 225 },/* C→B：斜线以 29.7° 切入，累积转角约 210°，出弯判据 225 */
+    { SEG_ARC,      ARC_LOST_TICKS,  120, 215 },/* C→B：斜线以 29.7° 切入，累积转角约 210°，出弯判据 215 */
     { SEG_STRAIGHT, 10000,    0,   0 },         /* B→D 斜线 161cm */
-    { SEG_ARC,      ARC_LOST_TICKS, -120, 225 } /* D→A：对称 */
+    { SEG_ARC,      ARC_LOST_TICKS, -120, 215 } /* D→A：对称 */
 };
 
 #define SEGS_PER_LEG   4
